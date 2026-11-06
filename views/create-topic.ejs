@@ -1,10 +1,15 @@
-<% var hasErrors = !!(errors.title || errors.category || errors.body); %>
+<%
+  var hasErrors = !!(errors.title || errors.category || errors.body);
+  // Serve para criar e para editar (editTopicId só existe na edição).
+  var editing = !!locals.editTopicId;
+  var backUrl = editing ? '/forum/topico/' + locals.editTopicId : '/forum';
+%>
 <div class="container-md page-pad">
   <div class="auth-header-row">
-    <a href="/forum" class="auth-back-btn" aria-label="Voltar ao fórum" title="Voltar ao fórum"><%- icon('arrowLeft', 16) %></a>
+    <a href="<%= backUrl %>" class="auth-back-btn" aria-label="<%= editing ? 'Voltar ao tópico' : 'Voltar ao fórum' %>" title="<%= editing ? 'Voltar ao tópico' : 'Voltar ao fórum' %>"><%- icon('arrowLeft', 16) %></a>
     <div>
-      <h1>Criar Novo Tópico</h1>
-      <p>Compartilhe uma dúvida ou informação com a comunidade</p>
+      <h1><%= editing ? 'Editar Tópico' : 'Criar Novo Tópico' %></h1>
+      <p><%= editing ? 'Corrija ou complemente o seu tópico. Ele ficará marcado como editado.' : 'Compartilhe uma dúvida ou informação com a comunidade' %></p>
     </div>
   </div>
 
@@ -16,10 +21,10 @@
   <% if (errors.general) { %>
     <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %><%= errors.general %></div>
   <% } else if (hasErrors) { %>
-    <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %>Corrija os campos indicados abaixo e publique novamente.</div>
+    <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %>Corrija os campos indicados abaixo e <%= editing ? 'salve' : 'publique' %> novamente.</div>
   <% } %>
 
-  <form method="POST" action="/forum/novo" class="card card-pad-lg create-form-card">
+  <form method="POST" action="<%= editing ? '/forum/topico/' + locals.editTopicId + '/editar' : '/forum/novo' %>" class="card card-pad-lg create-form-card">
     <%- include('partials/csrf-field') %>
     <div class="field">
       <label for="topic-title">Título do tópico</label>
@@ -28,6 +33,13 @@
         aria-describedby="title-count<%= errors.title ? ' title-error' : '' %>"<%- errors.title ? ' aria-invalid="true"' : '' %>>
       <p class="field-hint" id="title-count">0/120 caracteres</p>
       <% if (errors.title) { %><p class="field-error" id="title-error"><%- icon('alertCircle', 12) %><%= errors.title %></p><% } %>
+      <% if (!editing) { %>
+        <div class="similar-topics" id="similar-topics" hidden>
+          <p class="similar-topics-title">Antes de publicar, veja se a sua dúvida já foi tratada:</p>
+          <ul class="similar-topics-list" id="similar-topics-list"></ul>
+        </div>
+        <p class="sr-only" role="status" id="similar-topics-status"></p>
+      <% } %>
     </div>
     <div class="field">
       <label for="topic-category">Categoria</label>
@@ -50,8 +62,8 @@
     </div>
 
     <div class="flex gap-3">
-      <button type="submit" class="btn btn-primary btn-lg"><%- icon('send', 16) %>Publicar Tópico</button>
-      <a href="/forum" class="btn btn-outline">Cancelar</a>
+      <button type="submit" class="btn btn-primary btn-lg"><%- editing ? icon('check', 16) : icon('send', 16) %><%= editing ? 'Salvar alterações' : 'Publicar Tópico' %></button>
+      <a href="<%= backUrl %>" class="btn btn-outline">Cancelar</a>
     </div>
   </form>
 </div>

@@ -1,11 +1,13 @@
 // Moderação automática de textos publicados no site.
 //
-// Duas listas:
+// Três listas:
 //   PROFANITY  palavrões. A palavra é censurada ("porra" -> "p@##@") e o texto
 //              é publicado normalmente.
 //   BLOCKED    palavras e expressões que indicam crime, golpe, spam ou conteúdo
 //              proibido. O texto NÃO é publicado: fica retido para um
 //              administrador analisar.
+//   SUSPECT    palavras comuns que também aparecem em spam ("oferta"). O texto
+//              é publicado e o termo só fica marcado para a moderação.
 //
 // A comparação ignora maiúsculas, acentos, letras repetidas ("poooorra") e
 // trocas comuns de letras por símbolos ("p0rr@"), e só vale para palavras
@@ -25,14 +27,20 @@ const BLOCKED = [
   // Publicidade e promoções indesejadas
   "Ganhe dinheiro rápido",
   "Trabalho fácil online",
-  "Aposte",
+  "Aposte agora",
+  "Aposte e ganhe",
   "Clique aqui para um presente",
-  "Oferta",
+  "Oferta imperdível",
+  "Ofertas imperdíveis",
+  "Oferta por tempo limitado",
   "Compre agora e ganhe um bônus",
-  "Desconto",
+  "Desconto imperdível",
+  "Desconto exclusivo",
+  "Compre com desconto",
   "Milhões de seguidores instantaneamente",
   "Aumente seu engajamento agora",
-  "Sorteio",
+  "Participe do sorteio e ganhe",
+  "Sorteio de PIX",
   "Envie um PIX para receber seu prêmio",
 
   // Promoção de pornografia e violência
@@ -55,7 +63,9 @@ const BLOCKED = [
   "Enriqueça",
   "Deposite agora e veja seu dinheiro multiplicar",
   "Trabalhe de casa e fique rico",
-  "Renda extra",
+  "Renda extra trabalhando de casa",
+  "Renda extra sem sair de casa",
+  "Renda extra garantida",
   "Esquema secreto para ficar milionário",
   "Mude de vida com esse método infalível",
   "Convide 5 amigos e comece a lucrar",
@@ -81,6 +91,9 @@ const BLOCKED = [
   "vendo drogas", "vendo maconha", "vendo cocaína", "vendo crack", "venda de drogas",
   "atestado falso", "diploma falso", "documento falso",
 ];
+
+// Termos que só marcam a postagem, sem bloquear.
+const SUSPECT = ["Oferta", "Desconto", "Sorteio", "Aposte", "Renda extra"];
 
 // ─── Normalização ───────────────────────────────────────────────────────────
 // Letras e números que costumam substituir letras para burlar filtros.
@@ -140,6 +153,7 @@ function buildRegex(term) {
 
 const profanityRules = PROFANITY.map((term) => ({ term, regex: buildRegex(term) }));
 const blockedRules = BLOCKED.map((term) => ({ term, regex: buildRegex(term) }));
+const suspectRules = SUSPECT.map((term) => ({ term, regex: buildRegex(term) }));
 
 // ─── Censura ────────────────────────────────────────────────────────────────
 // Mantém a primeira letra; vogais viram "@" e o restante vira "#".
@@ -194,27 +208,40 @@ function findBlockedTerms(map) {
   return blockedRules.filter((rule) => map.norm.search(rule.regex) !== -1).map((rule) => rule.term);
 }
 
+function findSuspectTerms(map) {
+  return suspectRules.filter((rule) => map.norm.search(rule.regex) !== -1).map((rule) => rule.term);
+}
+
 // Analisa um conjunto de campos de texto de uma mesma postagem.
 //   moderateFields({ title, body }) ->
 //   { values: { title, body }  textos já com os palavrões censurados,
 //     blocked: true/false      há termo proibido em algum campo,
 //     blockedTerms: [...]      termos proibidos encontrados,
+//     suspectTerms: [...]      termos suspeitos encontrados,
 //     censored: true/false }   algum palavrão foi censurado
 function moderateFields(fields) {
   const values = {};
   const blockedTerms = new Set();
+  const suspectTerms = new Set();
   let censored = false;
 
   for (const [name, raw] of Object.entries(fields)) {
     const text = typeof raw === "string" ? raw : "";
     const map = normalize(text);
     findBlockedTerms(map).forEach((term) => blockedTerms.add(term));
+    findSuspectTerms(map).forEach((term) => suspectTerms.add(term));
     const result = censorText(text, map);
     values[name] = result.text;
     if (result.censored) censored = true;
   }
 
-  return { values, blocked: blockedTerms.size > 0, blockedTerms: [...blockedTerms], censored };
+  return {
+    values,
+    blocked: blockedTerms.size > 0,
+    blockedTerms: [...blockedTerms],
+    suspectTerms: [...suspectTerms],
+    censored,
+  };
 }
 
-module.exports = { moderateFields, PROFANITY, BLOCKED };
+module.exports = { moderateFields, PROFANITY, BLOCKED, SUSPECT };

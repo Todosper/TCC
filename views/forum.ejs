@@ -1,10 +1,10 @@
 <%
   // Monta a URL do fórum mantendo os filtros ativos, trocando só o que for pedido.
   var buildUrl = function (over) {
-    var p = { cat: selCat, q: query, sort: sort !== 'recent' ? sort : '' };
+    var p = { cat: selCat, q: query, sort: sort !== 'recent' ? sort : '', filter: statusFilter };
     Object.keys(over).forEach(function (k) { p[k] = over[k]; });
     var parts = [];
-    ['cat', 'q', 'sort'].forEach(function (k) { if (p[k]) parts.push(k + '=' + encodeURIComponent(p[k])); });
+    ['cat', 'q', 'sort', 'filter'].forEach(function (k) { if (p[k]) parts.push(k + '=' + encodeURIComponent(p[k])); });
     return '/forum' + (parts.length ? '?' + parts.join('&') : '');
   };
 %>
@@ -38,13 +38,24 @@
     <% }) %>
   </nav>
 
+  <nav class="filter-row" aria-label="Filtrar por situação">
+    <a href="<%= buildUrl({ filter: '' }) %>" class="sort-btn <%= !statusFilter ? 'active' : '' %>"<%- !statusFilter ? ' aria-current="true"' : '' %>>Todos</a>
+    <a href="<%= buildUrl({ filter: 'unanswered' }) %>" class="sort-btn <%= statusFilter === 'unanswered' ? 'active' : '' %>"<%- statusFilter === 'unanswered' ? ' aria-current="true"' : '' %>>
+      <%- icon('messageSquare', 16) %>Sem resposta
+    </a>
+    <a href="<%= buildUrl({ filter: 'solved' }) %>" class="sort-btn <%= statusFilter === 'solved' ? 'active' : '' %>"<%- statusFilter === 'solved' ? ' aria-current="true"' : '' %>>
+      <%- icon('checkCircle2', 16) %>Resolvidos
+    </a>
+  </nav>
+
   <div class="search-filter-row">
     <form class="search-box" method="GET" action="/forum" role="search">
       <%- icon('search', 16, 'search-icon') %>
-      <label for="forum-search" class="sr-only">Buscar tópicos pelo título</label>
+      <label for="forum-search" class="sr-only">Buscar tópicos pelo título ou conteúdo</label>
       <input type="search" id="forum-search" name="q" value="<%= query %>" placeholder="Buscar tópicos...">
       <% if (selCat) { %><input type="hidden" name="cat" value="<%= selCat %>"><% } %>
       <% if (sort !== 'recent') { %><input type="hidden" name="sort" value="<%= sort %>"><% } %>
+      <% if (statusFilter) { %><input type="hidden" name="filter" value="<%= statusFilter %>"><% } %>
       <button type="submit" class="search-submit">Buscar</button>
     </form>
     <nav class="sort-buttons" aria-label="Ordenar tópicos">

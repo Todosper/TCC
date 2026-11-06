@@ -11,6 +11,9 @@
     <% if (suggestion.flaggedTerms && suggestion.flaggedTerms.length) { %>
       <div class="auth-error"><%- icon('alertCircle', 16) %>A moderação automática encontrou termos proibidos: <%= suggestion.flaggedTerms.join(', ') %>.</div>
     <% } %>
+    <% if (suggestion.suspectTerms && suggestion.suspectTerms.length) { %>
+      <div class="notice-box"><%- icon('alertCircle', 16) %><p>Termos suspeitos (não bloqueiam a publicação): <%= suggestion.suspectTerms.join(', ') %>.</p></div>
+    <% } %>
     <h3 class="admin-suggestion-title"><%= suggestion.title %></h3>
     <p class="suggestion-description"><%= suggestion.description %></p>
   </div>

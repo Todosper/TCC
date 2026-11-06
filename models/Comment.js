@@ -7,6 +7,10 @@ const commentSchema = new mongoose.Schema(
     authorName: { type: String, required: true },
     authorRole: { type: String, required: true },
     text: { type: String, required: true, trim: true, minlength: 10, maxlength: 3000 },
+    // Termos suspeitos marcados pela moderação automática.
+    suspectTerms: { type: [String], default: [] },
+    // Data da última edição feita pelo autor.
+    editedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

@@ -1,0 +1,30 @@
+<div class="container-md page-pad">
+  <div class="auth-header-row">
+    <a href="<%= backUrl %>" class="auth-back-btn" aria-label="Voltar ao tópico" title="Voltar ao tópico"><%- icon('arrowLeft', 16) %></a>
+    <div>
+      <h1>Editar resposta</h1>
+      <p>No tópico: <%= topicTitle %></p>
+    </div>
+  </div>
+
+  <% if (errors.text) { %>
+    <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %>Corrija o campo indicado abaixo e salve novamente.</div>
+  <% } %>
+
+  <form method="POST" action="/forum/comentario/<%= commentId %>/editar" class="card card-pad-lg create-form-card">
+    <%- include('partials/csrf-field') %>
+    <div class="field">
+      <label for="comment-text">Sua resposta</label>
+      <textarea class="input <%= errors.text ? 'error' : '' %>" name="text" id="comment-text" rows="6" required maxlength="3000"
+        data-char-count="comment-count" data-max="3000"
+        aria-describedby="comment-count<%= errors.text ? ' comment-error' : '' %>"<%- errors.text ? ' aria-invalid="true"' : '' %>><%= text %></textarea>
+      <p class="field-hint" id="comment-count">0/3000 caracteres</p>
+      <% if (errors.text) { %><p class="field-error" id="comment-error"><%- icon('alertCircle', 12) %><%= errors.text %></p><% } %>
+    </div>
+
+    <div class="flex gap-3">
+      <button type="submit" class="btn btn-primary btn-lg"><%- icon('check', 16) %>Salvar alterações</button>
+      <a href="<%= backUrl %>" class="btn btn-outline">Cancelar</a>
+    </div>
+  </form>
+</div>

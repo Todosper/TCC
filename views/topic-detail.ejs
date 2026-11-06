@@ -33,6 +33,7 @@
           <div class="topic-main-tags">
             <span class="badge badge-white"><%= catLabel(topic.category) %></span>
             <% if (solvedCommentId) { %><span class="badge badge-white"><%- icon('checkCircle2', 12) %> Resolvido</span><% } %>
+            <% if (isAdmin && topic.suspectTerms && topic.suspectTerms.length) { %><span class="badge badge-white" title="Termos suspeitos: <%= topic.suspectTerms.join(', ') %>"><%- icon('alertCircle', 12) %> Termos suspeitos</span><% } %>
             <% (topic.tags || []).forEach(function(tag) { %>
               <span class="hashtag">#<%= tag %></span>
             <% }) %>
@@ -46,7 +47,7 @@
         <div class="topic-author-avatar"><%- icon('user', 16) %></div>
         <div>
           <div class="topic-author-name"><%= topic.authorName %></div>
-          <div class="topic-author-date"><time datetime="<%= new Date(topic.createdAt).toISOString() %>"><%= fmtDate(topic.createdAt) %></time></div>
+          <div class="topic-author-date"><time datetime="<%= new Date(topic.createdAt).toISOString() %>"><%= fmtDate(topic.createdAt) %></time><% if (topic.editedAt) { %> · editado em <time datetime="<%= new Date(topic.editedAt).toISOString() %>"><%= fmtDateTime(topic.editedAt) %></time><% } %></div>
         </div>
       </div>
       <p class="topic-content-text"><%= topic.content %></p>
@@ -65,6 +66,9 @@
           <button type="button" class="btn btn-outline btn-sm" data-toggle-target="report-topic-form" aria-controls="report-topic-form">
             <%- icon('flag', 14) %>Denunciar tópico
           </button>
+        <% } %>
+        <% if (isOwner && !topic.locked) { %>
+          <a href="/forum/topico/<%= topic._id %>/editar" class="btn btn-outline btn-sm"><%- icon('edit', 14) %>Editar meu tópico</a>
         <% } %>
         <% if (isOwner) { %>
           <form method="POST" action="/forum/topico/<%= topic._id %>/excluir" class="inline-form"
@@ -112,8 +116,9 @@
                 <span class="comment-role-tag"><%= c.authorRole %></span>
                 <% if (isOwn) { %><span class="comment-own-tag">Você</span><% } %>
                 <% if (isSolution) { %><span class="solution-badge"><%- icon('checkCircle2', 12) %>Resposta que resolveu</span><% } %>
+                <% if (isAdmin && c.suspectTerms && c.suspectTerms.length) { %><span class="badge badge-amber" title="Termos suspeitos: <%= c.suspectTerms.join(', ') %>">Termos suspeitos</span><% } %>
               </div>
-              <div class="comment-date"><time datetime="<%= new Date(c.createdAt).toISOString() %>"><%= fmtDateTime(c.createdAt) %></time></div>
+              <div class="comment-date"><time datetime="<%= new Date(c.createdAt).toISOString() %>"><%= fmtDateTime(c.createdAt) %></time><% if (c.editedAt) { %> · editado em <time datetime="<%= new Date(c.editedAt).toISOString() %>"><%= fmtDateTime(c.editedAt) %></time><% } %></div>
             </div>
           </div>
           <div class="comment-actions">
@@ -122,6 +127,9 @@
                 data-toggle-target="report-comment-<%= c._id %>" aria-controls="report-comment-<%= c._id %>">
                 <%- icon('flag', 13) %>
               </button>
+            <% } %>
+            <% if (isOwn && !topic.locked) { %>
+              <a href="/forum/comentario/<%= c._id %>/editar" title="Editar minha resposta" aria-label="Editar minha resposta"><%- icon('edit', 13) %></a>
             <% } %>
             <% if (isOwn) { %>
               <form method="POST" action="/forum/comentario/<%= c._id %>/excluir" class="inline-form"

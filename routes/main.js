@@ -14,7 +14,7 @@ const TopicFollow = require("../models/TopicFollow");
 const FlaggedPost = require("../models/FlaggedPost");
 const { CATEGORIES } = require("../models/categories");
 const { createNotification, notifyTopicFollowers } = require("../helpers/notifications");
-const { buildSearchRegex } = require("../helpers/search");
+const { buildSearchRegex, significantWords } = require("../helpers/search");
 const { asString, isObjectIdString, paginate, parsePage } = require("../helpers/query");
 const { LAST_PAGE, loadCommentsPage, commentUrl } = require("../helpers/commentPages");
 const { authorRoleLabel } = require("../helpers/roles");
@@ -26,6 +26,8 @@ const { contentLimiter } = require("../middleware/rateLimit");
 const PAGE_SIZE = 20; // tópicos por página no fórum
 const FAQ_PAGE_SIZE = 10; // perguntas por página no FAQ
 const SUGGESTIONS_PAGE_SIZE = 10; // sugestões por página
+
+const FORUM_STATUS_FILTERS = ["unanswered", "solved"];
 
 const TOPIC_TITLE_MAX = 120;
 const TOPIC_BODY_MAX = 5000;
@@ -50,6 +52,39 @@ async function getReplyCounts(topicIds) {
     { $group: { _id: "$topic", count: { $sum: 1 } } },
   ]);
   return new Map(rows.map((r) => [r._id.toString(), r.count]));
+}
+
+// Etapas que mantêm só os tópicos sem nenhuma resposta.
+const WITHOUT_REPLIES_STAGES = [
+  {
+    $lookup: {
+      from: Comment.collection.name,
+      let: { topicId: "$_id" },
+      pipeline: [
+        { $match: { $expr: { $eq: ["$topic", "$$topicId"] } } },
+        { $limit: 1 },
+        { $project: { _id: 1 } },
+      ],
+      as: "firstReply",
+    },
+  },
+  { $match: { firstReply: { $size: 0 } } },
+];
+
+async function countTopicsWithoutReplies(filter) {
+  const [row] = await Topic.aggregate([{ $match: filter }, ...WITHOUT_REPLIES_STAGES, { $count: "total" }]);
+  return row ? row.total : 0;
+}
+
+function findTopicsWithoutReplies(filter, sortSpec, skip, limit) {
+  return Topic.aggregate([
+    { $match: filter },
+    ...WITHOUT_REPLIES_STAGES,
+    { $sort: sortSpec },
+    { $skip: skip },
+    { $limit: limit },
+    { $project: { title: 1, category: 1, authorName: 1, locked: 1, createdAt: 1, views: 1, solvedComment: 1 } },
+  ]);
 }
 
 // Campos que as listagens exibem. Deixar de fora `content` (até 5000
@@ -102,10 +137,13 @@ router.get("/forum", asyncHandler(async (req, res) => {
   const q = asString(req.query.q).trim();
   const cat = asString(req.query.cat);
   const sort = asString(req.query.sort);
+  const requestedStatus = asString(req.query.filter);
+  const statusFilter = FORUM_STATUS_FILTERS.includes(requestedStatus) ? requestedStatus : "";
 
   const filter = {};
   if (cat) filter.category = cat;
-  if (q) filter.title = buildSearchRegex(q);
+  if (statusFilter === "solved") filter.solvedComment = { $ne: null };
+  if (q) filter.$or = [{ title: buildSearchRegex(q) }, { content: buildSearchRegex(q) }];
 
   // "Populares" desempata por data: só por `views` há muitos empates (todo
   // tópico novo tem 0) e a paginação poderia repetir ou pular tópicos.
@@ -114,8 +152,10 @@ router.get("/forum", asyncHandler(async (req, res) => {
   const { items: topicsRaw, totalPages, page: safePage } = await paginate({
     page: req.query.page,
     pageSize: PAGE_SIZE,
-    count: () => Topic.countDocuments(filter),
-    find: (skip, limit) => Topic.find(filter).sort(sortSpec).skip(skip).limit(limit).select(TOPIC_LIST_FIELDS).lean(),
+    count: () => (statusFilter === "unanswered" ? countTopicsWithoutReplies(filter) : Topic.countDocuments(filter)),
+    find: (skip, limit) => (statusFilter === "unanswered"
+      ? findTopicsWithoutReplies(filter, sortSpec, skip, limit)
+      : Topic.find(filter).sort(sortSpec).skip(skip).limit(limit).select(TOPIC_LIST_FIELDS).lean()),
   });
 
   const replyCountMap = await getReplyCounts(topicsRaw.map((t) => t._id));
@@ -133,6 +173,7 @@ router.get("/forum", asyncHandler(async (req, res) => {
   if (cat) baseQueryParts.push(`cat=${encodeURIComponent(cat)}`);
   if (q) baseQueryParts.push(`q=${encodeURIComponent(q)}`);
   if (sort && sort !== "recent") baseQueryParts.push(`sort=${encodeURIComponent(sort)}`);
+  if (statusFilter) baseQueryParts.push(`filter=${statusFilter}`);
 
   res.render("forum", {
     title: "Fórum de Discussões",
@@ -141,6 +182,7 @@ router.get("/forum", asyncHandler(async (req, res) => {
     query: q,
     selCat: cat,
     sort: sort || "recent",
+    statusFilter,
     page: safePage,
     totalPages,
     baseQuery: baseQueryParts.join("&"),
@@ -155,11 +197,8 @@ router.get("/forum/novo", requireAuth, (req, res) => {
   res.render("create-topic", { title: "Criar Novo Tópico", categories: CATEGORIES, errors: {}, form: {} });
 });
 
-router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
-  const title = asString(req.body.title).trim();
-  const category = asString(req.body.category);
-  const body = asString(req.body.body).trim();
-  const form = { title, category, body };
+// Valida título, categoria e descrição de um tópico.
+function validateTopicFields({ title, category, body }) {
   const errors = {};
 
   if (!title) errors.title = "Título obrigatório.";
@@ -170,6 +209,16 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
 
   if (body.length < 30) errors.body = "A descrição deve ter ao menos 30 caracteres.";
   else if (body.length > TOPIC_BODY_MAX) errors.body = `A descrição pode ter no máximo ${TOPIC_BODY_MAX} caracteres.`;
+
+  return errors;
+}
+
+router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
+  const title = asString(req.body.title).trim();
+  const category = asString(req.body.category);
+  const body = asString(req.body.body).trim();
+  const form = { title, category, body };
+  const errors = validateTopicFields(form);
 
   if (Object.keys(errors).length > 0) {
     return res.status(400).render("create-topic", { title: "Criar Novo Tópico", categories: CATEGORIES, errors, form });
@@ -197,6 +246,7 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
       author: req.session.user.id,
       authorName: req.session.user.name,
       tags: [],
+      suspectTerms: moderated.suspectTerms,
     });
     res.redirect(`/forum/topico/${topic._id}?created=1`);
   } catch (err) {
@@ -208,6 +258,42 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
       form,
     });
   }
+}));
+
+// ─── TÓPICOS PARECIDOS ──────────────────────────────────────────────────────
+// Devolve até 3 tópicos ou perguntas do FAQ com palavras em comum com o título digitado.
+const SIMILAR_MAX_RESULTS = 3;
+const SIMILAR_MAX_WORDS = 8;
+const SIMILAR_CANDIDATES = 60;
+
+// Conta quantas das palavras buscadas aparecem no texto (aceita plural).
+function sharedWordCount(words, text) {
+  const textWords = significantWords(text);
+  return words.filter((w) => textWords.some((t) => t.startsWith(w) || w.startsWith(t))).length;
+}
+
+router.get("/forum/similares", asyncHandler(async (req, res) => {
+  const words = significantWords(asString(req.query.q)).slice(0, SIMILAR_MAX_WORDS);
+  if (words.length === 0) return res.json({ results: [] });
+
+  const [topics, faqs] = await Promise.all([
+    Topic.find({ $or: words.map((w) => ({ title: buildSearchRegex(w) })) })
+      .sort({ createdAt: -1 }).limit(SIMILAR_CANDIDATES).select("title createdAt").lean(),
+    Faq.find({ $or: words.map((w) => ({ question: buildSearchRegex(w) })) })
+      .sort({ createdAt: -1 }).limit(SIMILAR_CANDIDATES).select("question createdAt").lean(),
+  ]);
+
+  const minShared = Math.min(2, words.length);
+  const candidates = [
+    ...topics.map((t) => ({ type: "topic", title: t.title, url: `/forum/topico/${t._id}`, createdAt: t.createdAt })),
+    ...faqs.map((f) => ({ type: "faq", title: f.question, url: `/faq/${f._id}`, createdAt: f.createdAt })),
+  ]
+    .map((c) => ({ ...c, shared: sharedWordCount(words, c.title) }))
+    .filter((c) => c.shared >= minShared)
+    .sort((a, b) => b.shared - a.shared || new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, SIMILAR_MAX_RESULTS);
+
+  res.json({ results: candidates.map(({ type, title, url }) => ({ type, title, url })) });
 }));
 
 // ─── TOPIC DETAIL ───────────────────────────────────────────────────────────
@@ -233,6 +319,7 @@ const TOPIC_NOTICES = {
   submitted: "Sua resposta foi publicada!",
   reported: "Denúncia enviada. A moderação vai revisar.",
   created: "Tópico publicado!",
+  edited: "Alteração salva.",
   removed: "Sua resposta foi excluída.",
   analise: "Sua resposta foi enviada para análise da moderação e será publicada se for aprovada.",
   followed: "Você vai receber uma notificação quando alguém responder a este tópico.",
@@ -337,6 +424,7 @@ router.post("/forum/topico/:id/responder", requireAuth, contentLimiter, asyncHan
     authorName: req.session.user.name,
     authorRole: authorRoleLabel(req.session.user),
     text: moderated.values.text,
+    suspectTerms: moderated.suspectTerms,
   });
 
   if (String(topic.author) !== String(req.session.user.id)) {
@@ -415,6 +503,124 @@ router.post("/forum/topico/:id/seguir", requireAuth, asyncHandler(async (req, re
     if (!err || err.code !== 11000) throw err;
   }
   goBack("followed");
+}));
+
+// ─── Editar o próprio conteúdo ──────────────────────────────────────────────
+// Só o autor edita, e não em tópico encerrado. O texto editado passa de novo pela moderação.
+const EDIT_BLOCKED_MESSAGE = "O texto contém termos que não são permitidos no fórum. Revise e tente novamente.";
+const EDIT_LOCKED_VIEW = {
+  title: "Tópico encerrado",
+  heading: "Tópico encerrado",
+  message: "Este tópico foi encerrado pela moderação e não aceita mais alterações.",
+};
+
+// Devolve o tópico se o pedido for do autor; senão responde 404/403 e devolve null.
+async function findEditableTopic(req, res) {
+  if (!isObjectIdString(req.params.id)) { notFound(res); return null; }
+  const topic = await Topic.findById(req.params.id).lean();
+  if (!topic) { notFound(res); return null; }
+  if (String(topic.author) !== String(req.session.user.id)) {
+    res.status(403).render("403", { title: "Acesso negado" });
+    return null;
+  }
+  if (topic.locked) { res.status(403).render("403", EDIT_LOCKED_VIEW); return null; }
+  return topic;
+}
+
+// Igual ao anterior, para uma resposta (devolve também o tópico).
+async function findEditableComment(req, res) {
+  if (!isObjectIdString(req.params.id)) { notFound(res); return null; }
+  const comment = await Comment.findById(req.params.id).lean();
+  if (!comment) { notFound(res); return null; }
+  if (String(comment.author) !== String(req.session.user.id)) {
+    res.status(403).render("403", { title: "Acesso negado" });
+    return null;
+  }
+  const topic = await Topic.findById(comment.topic).select("title locked").lean();
+  if (!topic) { notFound(res); return null; }
+  if (topic.locked) { res.status(403).render("403", EDIT_LOCKED_VIEW); return null; }
+  return { comment, topic };
+}
+
+router.get("/forum/topico/:id/editar", requireAuth, asyncHandler(async (req, res) => {
+  const topic = await findEditableTopic(req, res);
+  if (!topic) return;
+  res.render("create-topic", {
+    title: "Editar Tópico", categories: CATEGORIES, errors: {}, editTopicId: topic._id,
+    form: { title: topic.title, category: topic.category, body: topic.content },
+  });
+}));
+
+router.post("/forum/topico/:id/editar", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
+  const topic = await findEditableTopic(req, res);
+  if (!topic) return;
+
+  const title = asString(req.body.title).trim();
+  const category = asString(req.body.category);
+  const body = asString(req.body.body).trim();
+  const form = { title, category, body };
+  const showErrors = (errors) => res.status(400).render("create-topic", {
+    title: "Editar Tópico", categories: CATEGORIES, errors, form, editTopicId: topic._id,
+  });
+
+  const errors = validateTopicFields(form);
+  if (Object.keys(errors).length > 0) return showErrors(errors);
+
+  const moderated = moderateFields({ title, body });
+  if (moderated.blocked) return showErrors({ general: EDIT_BLOCKED_MESSAGE });
+
+  const changed = moderated.values.title !== topic.title
+    || category !== topic.category
+    || moderated.values.body !== topic.content;
+  if (changed) {
+    await Topic.updateOne({ _id: topic._id }, {
+      $set: {
+        title: moderated.values.title,
+        category,
+        content: moderated.values.body,
+        suspectTerms: moderated.suspectTerms,
+        editedAt: new Date(),
+      },
+    }, { runValidators: true });
+  }
+  res.redirect(`/forum/topico/${topic._id}${changed ? "?edited=1" : ""}`);
+}));
+
+router.get("/forum/comentario/:id/editar", requireAuth, asyncHandler(async (req, res) => {
+  const found = await findEditableComment(req, res);
+  if (!found) return;
+  res.render("edit-comment", {
+    title: "Editar resposta", errors: {}, text: found.comment.text,
+    commentId: found.comment._id, topicTitle: found.topic.title, backUrl: await commentUrl(found.comment),
+  });
+}));
+
+router.post("/forum/comentario/:id/editar", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
+  const found = await findEditableComment(req, res);
+  if (!found) return;
+  const { comment, topic } = found;
+
+  const rawText = asString(req.body.text);
+  const text = rawText.trim();
+  const backUrl = await commentUrl(comment);
+  const showError = (message) => res.status(400).render("edit-comment", {
+    title: "Editar resposta", errors: { text: message }, text: rawText,
+    commentId: comment._id, topicTitle: topic.title, backUrl,
+  });
+
+  if (text.length < REPLY_MIN) return showError(`A resposta deve ter ao menos ${REPLY_MIN} caracteres.`);
+  if (text.length > REPLY_MAX) return showError(`A resposta pode ter no máximo ${REPLY_MAX} caracteres.`);
+
+  const moderated = moderateFields({ text });
+  if (moderated.blocked) return showError(EDIT_BLOCKED_MESSAGE);
+
+  const changed = moderated.values.text !== comment.text;
+  if (changed) {
+    await Comment.updateOne({ _id: comment._id }, {
+      $set: { text: moderated.values.text, suspectTerms: moderated.suspectTerms, editedAt: new Date() },
+    }, { runValidators: true });
+  }
+  res.redirect(changed ? await commentUrl(comment, "edited=1") : backUrl);
 }));
 
 // ─── Excluir o próprio conteúdo ─────────────────────────────────────────────
@@ -567,6 +773,25 @@ router.get("/faq/:id", asyncHandler(async (req, res) => {
 }));
 
 // ─── SUGESTÕES PARA O CAMPUS ───────────────────────────────────────────────
+const SUGGESTION_STATUSES = ["analysis", "planned", "implemented", "not_implemented"];
+
+// Lê a ordenação e o status da lista de sugestões (valor inválido vira o padrão).
+function parseSuggestionView(source) {
+  const status = asString(source.status);
+  return {
+    sort: asString(source.sort) === "supported" ? "supported" : "recent",
+    status: SUGGESTION_STATUSES.includes(status) ? status : "",
+  };
+}
+
+// Monta a query string com a ordenação e o status.
+function suggestionViewQuery({ sort, status }) {
+  const parts = [];
+  if (sort !== "recent") parts.push(`sort=${sort}`);
+  if (status) parts.push(`status=${status}`);
+  return parts;
+}
+
 router.get("/sugestoes", asyncHandler(async (req, res) => {
   const currentUserId = req.session.user ? String(req.session.user.id) : null;
   const userObjectId = isObjectIdString(currentUserId) ? new mongoose.Types.ObjectId(currentUserId) : null;
@@ -574,15 +799,25 @@ router.get("/sugestoes", asyncHandler(async (req, res) => {
   // O total de apoios e "este usuário já apoiou?" são calculados pelo banco, em
   // vez de trazer a lista completa de votos de cada sugestão.
   // (Em $project, `false` seria lido como "excluir o campo"; por isso $literal.)
+  const { sort, status } = parseSuggestionView(req.query);
   const approved = { moderationStatus: "approved" };
+  if (status) approved.status = status;
+
+  // "Mais apoiadas" calcula o total de apoios antes de ordenar.
+  const sortStages = sort === "supported"
+    ? [
+      { $addFields: { supportCount: { $size: { $ifNull: ["$votes", []] } } } },
+      { $sort: { supportCount: -1, publishedAt: -1, createdAt: -1, _id: -1 } },
+    ]
+    : [{ $sort: { publishedAt: -1, createdAt: -1, _id: -1 } }];
+
   const { items: suggestions, totalPages, page } = await paginate({
     page: req.query.page,
     pageSize: SUGGESTIONS_PAGE_SIZE,
     count: () => Suggestion.countDocuments(approved),
     find: (skip, limit) => Suggestion.aggregate([
       { $match: approved },
-      // O desempate por _id mantém a ordem estável entre as páginas.
-      { $sort: { publishedAt: -1, createdAt: -1, _id: -1 } },
+      ...sortStages,
       { $skip: skip },
       { $limit: limit },
       {
@@ -606,7 +841,8 @@ router.get("/sugestoes", asyncHandler(async (req, res) => {
 
   res.render("suggestions", {
     title: "Sugestões para o Campus", suggestions, submitted: req.query.enviada === "1",
-    page, totalPages, baseQuery: "", basePath: "/sugestoes",
+    sort, status,
+    page, totalPages, baseQuery: suggestionViewQuery({ sort, status }).join("&"), basePath: "/sugestoes",
   });
 }));
 
@@ -646,6 +882,7 @@ router.post("/sugestoes/nova", requireAuth, contentLimiter, asyncHandler(async (
       authorName: req.session.user.name,
       isAnonymous: identity === "anonymous",
       flaggedTerms: moderated.blockedTerms,
+      suspectTerms: moderated.suspectTerms,
     });
     res.redirect("/sugestoes?enviada=1");
   } catch (err) {
@@ -698,7 +935,9 @@ router.post("/sugestoes/:id/apoio", requireAuth, asyncHandler(async (req, res) =
   }
   // Volta para a página da lista em que o botão estava (campo oculto "page").
   const page = parsePage(asString(req.body.page));
-  res.redirect(`/sugestoes${page > 1 ? `?page=${page}` : ""}#sug-${id}`);
+  const backParts = suggestionViewQuery(parseSuggestionView(req.body));
+  if (page > 1) backParts.push(`page=${page}`);
+  res.redirect(`/sugestoes${backParts.length ? `?${backParts.join("&")}` : ""}#sug-${id}`);
 }));
 
 module.exports = router;

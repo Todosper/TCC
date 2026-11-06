@@ -117,7 +117,17 @@ async function validateFaqForm(body) {
 
 router.get("/faq/novo", asyncHandler(async (req, res) => {
   const categories = await FaqCategory.find();
-  res.render("admin/faq-form", { title: "Nova Pergunta", tab: "faq", categories, faq: null, errors: {} });
+
+  // Com ?topico=<id>, preenche o formulário com o título e a resposta marcada como solução.
+  let prefill = null;
+  const topicId = asString(req.query.topico);
+  if (isObjectIdString(topicId)) {
+    const topic = await Topic.findById(topicId).select("title solvedComment").lean();
+    const solution = topic && topic.solvedComment ? await Comment.findById(topic.solvedComment).select("text").lean() : null;
+    if (solution) prefill = { question: topic.title, answer: solution.text };
+  }
+
+  res.render("admin/faq-form", { title: "Nova Pergunta", tab: "faq", categories, faq: prefill, errors: {} });
 }));
 
 router.post("/faq/novo", asyncHandler(async (req, res) => {
@@ -228,7 +238,7 @@ router.get("/forum", asyncHandler(async (req, res) => {
     pageSize: PAGE_SIZE,
     count: () => Topic.estimatedDocumentCount(),
     find: (skip, limit) => Topic.find().sort({ createdAt: -1 }).skip(skip).limit(limit)
-      .select("title category authorName locked createdAt").lean(),
+      .select("title category authorName locked createdAt solvedComment").lean(),
   });
 
   res.render("admin/forum", {

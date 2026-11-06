@@ -31,6 +31,10 @@
           </td>
           <td class="right">
             <div class="table-actions">
+              <% if (t.solvedComment) { %>
+                <a href="/admin/faq/novo?topico=<%= t._id %>" class="table-icon-btn ok"
+                  title="Promover para o FAQ" aria-label="Promover para o FAQ o tópico: <%= t.title %>"><%- icon('bookOpen', 14) %></a>
+              <% } %>
               <form method="POST" action="/admin/forum/<%= t._id %>/toggle-lock" class="inline-form">
                 <%- include('../partials/csrf-field') %>
                 <button type="submit" class="table-icon-btn <%= t.locked ? 'ok' : 'warn' %>"

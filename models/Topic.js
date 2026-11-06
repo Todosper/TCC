@@ -17,6 +17,10 @@ const topicSchema = new mongoose.Schema(
     locked: { type: Boolean, default: false },
     // Resposta marcada como solução pelo autor do tópico (ou pela moderação).
     solvedComment: { type: mongoose.Schema.Types.ObjectId, ref: "Comment", default: null },
+    // Termos suspeitos marcados pela moderação automática.
+    suspectTerms: { type: [String], default: [] },
+    // Data da última edição feita pelo autor.
+    editedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

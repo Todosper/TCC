@@ -352,6 +352,64 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   });
 
+  // ── Tópicos parecidos ao digitar o título (novo tópico) ──────────────
+  var similarBox = document.getElementById("similar-topics");
+  var similarInput = document.getElementById("topic-title");
+  if (similarBox && similarInput && window.fetch) {
+    var similarList = document.getElementById("similar-topics-list");
+    var similarStatus = document.getElementById("similar-topics-status");
+    var similarTimer = null;
+    var similarController = null;
+    var similarLastQuery = "";
+
+    var renderSimilar = function (results) {
+      similarList.textContent = "";
+      results.forEach(function (item) {
+        var li = document.createElement("li");
+        var tag = document.createElement("span");
+        tag.className = "similar-topics-tag";
+        tag.textContent = item.type === "faq" ? "FAQ" : "Tópico";
+        var a = document.createElement("a");
+        a.href = safeLink(item.url);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = item.title;
+        li.appendChild(tag);
+        li.appendChild(a);
+        similarList.appendChild(li);
+      });
+      similarBox.hidden = results.length === 0;
+      if (similarStatus) {
+        similarStatus.textContent = results.length === 0 ? "" : results.length + (results.length === 1 ? " item parecido encontrado." : " itens parecidos encontrados.");
+      }
+    };
+
+    var searchSimilar = function () {
+      var q = similarInput.value.trim();
+      if (q === similarLastQuery) return;
+      similarLastQuery = q;
+      if (similarController) similarController.abort();
+      if (q.length < 8) { renderSimilar([]); return; }
+      similarController = typeof AbortController !== "undefined" ? new AbortController() : null;
+      fetch("/forum/similares?q=" + encodeURIComponent(q), {
+        headers: { "Accept": "application/json" },
+        signal: similarController ? similarController.signal : undefined,
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) { renderSimilar(data.results || []); })
+        .catch(function () { /* sugestões são opcionais */ });
+    };
+
+    similarInput.addEventListener("input", function () {
+      clearTimeout(similarTimer);
+      similarTimer = setTimeout(searchSimilar, 400);
+    });
+    if (similarInput.value.trim()) searchSimilar();
+  }
+
   // ── Foco no resumo de erros (leitores de tela leem a mensagem) ───────
   var errorBox = document.querySelector("[data-autofocus-error]");
   if (errorBox) errorBox.focus();
@@ -360,7 +418,7 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
   // Depois de salvar/publicar, o servidor redireciona com ?submitted=1 etc. Com
   // o aviso já exibido, esses parâmetros saem da barra de endereço; assim ele
   // não reaparece ao recarregar a página nem ao compartilhar o link.
-  var TRANSIENT = ["submitted", "reported", "created", "removed", "removido", "enviada", "analise", "trocaEmail", "saved", "pwSaved", "ok", "erro"];
+  var TRANSIENT = ["submitted", "reported", "created", "edited", "removed", "removido", "enviada", "analise", "trocaEmail", "saved", "pwSaved", "ok", "erro"];
   if (window.history && window.history.replaceState && window.location.search) {
     var params = new URLSearchParams(window.location.search);
     var changed = false;

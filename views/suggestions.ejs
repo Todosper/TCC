@@ -5,6 +5,21 @@
     implemented: '🟢 Implementada',
     not_implemented: '🔴 Não será implementada'
   };
+  // Monta a URL da lista mantendo ordenação e status.
+  var buildUrl = function (over) {
+    var p = { sort: sort !== 'recent' ? sort : '', status: status };
+    Object.keys(over).forEach(function (k) { p[k] = over[k]; });
+    var parts = [];
+    ['sort', 'status'].forEach(function (k) { if (p[k]) parts.push(k + '=' + encodeURIComponent(p[k])); });
+    return '/sugestoes' + (parts.length ? '?' + parts.join('&') : '');
+  };
+  var statusFilters = [
+    { value: '', label: 'Todas' },
+    { value: 'analysis', label: 'Em análise' },
+    { value: 'planned', label: 'Planejadas' },
+    { value: 'implemented', label: 'Implementadas' },
+    { value: 'not_implemented', label: 'Não implementadas' }
+  ];
 %>
 <div class="container-sm suggestions-page">
   <div class="suggestions-hero">
@@ -23,12 +38,30 @@
     <div class="auth-success" role="status"><%- icon('checkCircle2', 16) %>Recebemos sua sugestão! Ela será publicada após a aprovação da administração. Você pode acompanhar o andamento em Meu Perfil, na aba “Minha atividade”.</div>
   <% } %>
 
+  <% if (suggestions.length > 0 || status) { %>
+    <nav class="filter-row" aria-label="Ordenar sugestões">
+      <a href="<%= buildUrl({ sort: '' }) %>" class="sort-btn <%= sort === 'recent' ? 'active' : '' %>"<%- sort === 'recent' ? ' aria-current="true"' : '' %>><%- icon('clock', 16) %>Mais recentes</a>
+      <a href="<%= buildUrl({ sort: 'supported' }) %>" class="sort-btn <%= sort === 'supported' ? 'active' : '' %>"<%- sort === 'supported' ? ' aria-current="true"' : '' %>><%- icon('thumbsUp', 16) %>Mais apoiadas</a>
+    </nav>
+    <nav class="filter-row" aria-label="Filtrar sugestões por status">
+      <% statusFilters.forEach(function(f) { %>
+        <a href="<%= buildUrl({ status: f.value }) %>" class="sort-btn <%= status === f.value ? 'active' : '' %>"<%- status === f.value ? ' aria-current="true"' : '' %>><%= f.label %></a>
+      <% }) %>
+    </nav>
+  <% } %>
+
   <% if (suggestions.length === 0) { %>
     <div class="card suggestion-empty">
       <%- icon('lightbulb', 48) %>
-      <h2>Ainda não há sugestões publicadas</h2>
-      <p>As propostas aprovadas pela administração aparecerão aqui.</p>
-      <% if (loggedIn) { %><a href="/sugestoes/nova" class="btn btn-primary">Enviar a primeira sugestão</a><% } %>
+      <% if (status) { %>
+        <h2>Nenhuma sugestão com esse status</h2>
+        <p>Escolha outro status ou volte para ver todas as sugestões.</p>
+        <a href="<%= buildUrl({ status: '' }) %>" class="btn btn-outline">Ver todas</a>
+      <% } else { %>
+        <h2>Ainda não há sugestões publicadas</h2>
+        <p>As propostas aprovadas pela administração aparecerão aqui.</p>
+        <% if (loggedIn) { %><a href="/sugestoes/nova" class="btn btn-primary">Enviar a primeira sugestão</a><% } %>
+      <% } %>
     </div>
   <% } else { %>
     <div class="suggestions-list">
@@ -55,6 +88,8 @@
                 <form method="POST" action="/sugestoes/<%= s._id %>/apoio" data-support-form>
                   <%- include('partials/csrf-field') %>
                   <% if (page > 1) { %><input type="hidden" name="page" value="<%= page %>"><% } %>
+                  <% if (sort !== 'recent') { %><input type="hidden" name="sort" value="<%= sort %>"><% } %>
+                  <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
                   <button class="support-button <%= s.hasSupported ? 'supported' : '' %>" type="submit" aria-pressed="<%= s.hasSupported ? 'true' : 'false' %>"
                     title="<%= s.hasSupported ? 'Remover apoio' : 'Apoiar sugestão' %>" aria-label="Apoiar a sugestão “<%= s.title %>”">
                     <%- icon('thumbsUp', 15) %><span data-support-label><%= s.hasSupported ? 'Apoiando' : 'Apoiar' %></span>
