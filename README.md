@@ -8,8 +8,6 @@ Sistema web de fórum de discussões, perguntas frequentes (FAQ) e sugestões pa
 
 Todas estão descritas em `.env.example`. As principais: `MONGODB_URI`, `SESSION_SECRET`, `FIREBASE_API_KEY`, `FIREBASE_SERVICE_ACCOUNT`, `ALLOWED_EMAIL_DOMAINS` e, para o login com o Google, `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
-Para ativar a compressão das respostas, instale o pacote opcional: `npm install compression`.
-
 ## Estrutura
 
 | Pasta | Conteúdo |
