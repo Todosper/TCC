@@ -241,6 +241,7 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
         authorId: req.session.user.id,
         authorName: req.session.user.name,
         title: moderated.values.title,
+        blockedTerms: moderated.blockedTerms,
       });
       return res.redirect("/forum?analise=1");
     }
@@ -358,6 +359,7 @@ async function renderTopicPage(req, res, topic, { commentsPage, replyError = nul
     replyText,
     actionError,
     notice: noticeKey ? TOPIC_NOTICES[noticeKey] : null,
+    noticeIsWarning: noticeKey === "analise",
   });
 }
 
@@ -427,6 +429,7 @@ router.post("/forum/topico/:id/responder", requireAuth, contentLimiter, asyncHan
       authorName: req.session.user.name,
       title: topic.title,
       topicId: topic._id,
+      blockedTerms: moderated.blockedTerms,
     });
     return res.redirect(`/forum/topico/${topic._id}?analise=1`);
   }

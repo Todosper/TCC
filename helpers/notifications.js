@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Notification = require("../models/Notification");
 const TopicFollow = require("../models/TopicFollow");
 const User = require("../models/User");
@@ -31,28 +32,55 @@ async function notifyTopicFollowers(topic, replierId, replierName) {
   }
 }
 
+// Frase do motivo: por conter a palavra ou expressão "x", que não é permitida no
+// site / por conter as palavras ou expressões "x" e "y", que não são permitidas...
+function describeReason(terms) {
+  if (terms.length === 0) return "por conter termos não permitidos";
+  const quoted = terms.map((t) => `"${t}"`);
+  if (quoted.length === 1) return `por conter a palavra ou expressão ${quoted[0]}, que não é permitida no site`;
+  const list = `${quoted.slice(0, -1).join(", ")} e ${quoted[quoted.length - 1]}`;
+  return `por conter as palavras ou expressões ${list}, que não são permitidas no site`;
+}
+
 // Quando a moderação automática retém um tópico ou uma resposta, avisa o autor
-// (para ele saber que o texto não sumiu) e todos os administradores ativos
-// (para analisarem). O administrador que é o próprio autor não recebe o aviso
-// de análise, pois já sabe do que se trata.
+// (para ele saber que o texto não sumiu e por quê) e todos os administradores
+// ativos (para analisarem). O administrador que é o próprio autor não recebe o
+// aviso de análise, pois já sabe do que se trata.
 //   kind: "topic" | "comment"
 //   title: título do tópico retido, ou do tópico em que a resposta seria publicada
-async function notifyPostHeld({ kind, authorId, authorName, title, topicId }) {
+//   blockedTerms: termos proibidos encontrados no texto
+// O sino mostra uma frase curta; a explicação completa, com o motivo, fica na
+// tela de notificações.
+async function notifyPostHeld({ kind, authorId, authorName, title, topicId, blockedTerms = [] }) {
   try {
     const isTopic = kind === "topic";
     const shortTitle = excerpt(title, 80);
 
+    const reason = describeReason(blockedTerms);
+
     const authorMessage = isTopic
-      ? `Seu tópico "${shortTitle}" não foi publicado porque contém termos não permitidos. Ele foi enviado para análise da moderação e será publicado se for aprovado.`
-      : `Sua resposta no tópico "${shortTitle}" não foi publicada porque contém termos não permitidos. Ela foi enviada para análise da moderação e será publicada se for aprovada.`;
-    const authorLink = isTopic || !topicId ? "/forum" : `/forum/topico/${topicId}`;
+      ? "Seu tópico foi enviado para análise. Saiba mais"
+      : "Sua resposta foi enviada para análise. Saiba mais";
+    const authorDetails = isTopic
+      ? `Seu tópico "${shortTitle}" foi enviado para análise da moderação ${reason}. Ele será publicado se for aprovado.`
+      : `Sua resposta no tópico "${shortTitle}" foi enviada para análise da moderação ${reason}. Ela será publicada se for aprovada.`;
 
     const adminMessage = isTopic
       ? `${authorName} criou um tópico retido pela moderação automática: "${shortTitle}".`
       : `${authorName} enviou uma resposta retida pela moderação automática no tópico "${shortTitle}".`;
 
+    // O id é definido antes para o sino poder apontar direto para esta notificação.
+    const authorNotificationId = new mongoose.Types.ObjectId();
+    const docs = [{
+      _id: authorNotificationId,
+      recipient: authorId,
+      type: "post_held",
+      message: authorMessage,
+      details: authorDetails,
+      link: `/notificacoes#notificacao-${authorNotificationId}`,
+    }];
+
     const admins = await User.find({ isAdmin: true, status: { $ne: "bloqueado" } }).select("_id").lean();
-    const docs = [{ recipient: authorId, type: "post_held", message: authorMessage, link: authorLink }];
     for (const admin of admins) {
       if (String(admin._id) === String(authorId)) continue;
       docs.push({ recipient: admin._id, type: "admin_post_held", message: adminMessage, link: "/admin/retidos" });

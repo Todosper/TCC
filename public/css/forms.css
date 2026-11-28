@@ -50,6 +50,9 @@
   border: 1px solid var(--red-200);
 }
 .auth-error svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.auth-warning { font-weight: 600; color: var(--red-800); background: var(--red-100); border-color: var(--red-500); }
+.auth-warning a { color: inherit; text-decoration: underline; }
+.dark .auth-warning { color: #fecaca; background: #4a1010; border-color: #b91c1c; }
 
 .auth-success {
   display: flex; align-items: center; gap: 0.5rem;

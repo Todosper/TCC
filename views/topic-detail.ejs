@@ -12,7 +12,11 @@
   </nav>
 
   <% if (notice) { %>
-    <div class="auth-success" role="status"><%- icon('checkCircle2', 16) %><%= notice %></div>
+    <% if (typeof noticeIsWarning !== 'undefined' && noticeIsWarning) { %>
+      <div class="auth-error auth-warning" role="status"><%- icon('alertCircle', 16) %><span><%= notice %> <a href="/notificacoes">Ver o motivo</a></span></div>
+    <% } else { %>
+      <div class="auth-success" role="status"><%- icon('checkCircle2', 16) %><%= notice %></div>
+    <% } %>
   <% } %>
   <% if (actionError) { %>
     <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %><%= actionError %></div>

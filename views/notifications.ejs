@@ -48,7 +48,7 @@
       <% notifications.forEach(function (n) {
         var meta = types[n.type] || { label: 'Aviso', icon: 'bell', tone: 'gray' };
       %>
-        <li class="card notif-page-item<%= n.read ? '' : ' notif-page-unread' %>">
+        <li id="notificacao-<%= n._id %>" class="card notif-page-item<%= n.read ? '' : ' notif-page-unread' %>">
           <span class="notif-page-icon notif-tone-<%= meta.tone %>" aria-hidden="true"><%- icon(meta.icon, 20) %></span>
           <div class="notif-page-body">
             <div class="notif-page-meta">
@@ -56,14 +56,17 @@
               <% if (!n.read) { %><span class="notif-page-new">Não lida</span><% } %>
               <time datetime="<%= new Date(n.createdAt).toISOString() %>"><%= fmtDateTime(n.createdAt) %></time>
             </div>
-            <p class="notif-page-message"><%= n.message %></p>
+            <p class="notif-page-message"><%= n.details || n.message %></p>
           </div>
+          <% if (!n.read || n.link.indexOf('/notificacoes') !== 0) { %>
           <div class="notif-page-actions">
-            <form method="POST" action="/notificacoes/<%= n._id %>/abrir">
-              <%- include('partials/csrf-field') %>
-              <% hidden(); %>
-              <button type="submit" class="btn btn-secondary btn-sm">Abrir<span class="sr-only"> notificação: <%= n.message %></span></button>
-            </form>
+            <% if (n.link.indexOf('/notificacoes') !== 0) { %>
+              <form method="POST" action="/notificacoes/<%= n._id %>/abrir">
+                <%- include('partials/csrf-field') %>
+                <% hidden(); %>
+                <button type="submit" class="btn btn-secondary btn-sm">Abrir<span class="sr-only"> notificação: <%= n.message %></span></button>
+              </form>
+            <% } %>
             <% if (!n.read) { %>
               <form method="POST" action="/notificacoes/<%= n._id %>/lida">
                 <%- include('partials/csrf-field') %>
@@ -72,6 +75,7 @@
               </form>
             <% } %>
           </div>
+          <% } %>
         </li>
       <% }) %>
     </ul>

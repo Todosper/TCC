@@ -323,3 +323,6 @@
 .dark .notif-tone-red { background: #3d0c0c; color: #fca5a5; }
 .dark .notif-page-message { color: var(--text-primary); }
 .dark .notif-page-new { color: var(--green-dm-primary); }
+
+.notif-page-item:target { outline: 2px solid var(--green-600); outline-offset: 2px; }
+.dark .notif-page-item:target { outline-color: var(--green-dm-primary); }

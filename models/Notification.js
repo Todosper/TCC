@@ -9,6 +9,8 @@ const notificationSchema = new mongoose.Schema(
       required: true,
     },
     message: { type: String, required: true },
+    // Texto completo, exibido só na tela de notificações (o sino mostra `message`).
+    details: { type: String, default: "" },
     link: { type: String, required: true },
     read: { type: Boolean, default: false },
   },
