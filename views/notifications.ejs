@@ -16,12 +16,20 @@
         <%= unreadTotal > 0 ? (unreadTotal === 1 ? 'Você tem 1 notificação não lida.' : 'Você tem ' + unreadTotal + ' notificações não lidas.') : 'Você está em dia com suas notificações.' %>
       </p>
     </div>
-    <% if (unreadTotal > 0) { %>
-      <form method="POST" action="/notificacoes/ler-todas">
-        <%- include('partials/csrf-field') %>
-        <% hidden(); %>
-        <button type="submit" class="btn btn-outline btn-sm"><%- icon('check', 16) %>Marcar todas como lidas</button>
-      </form>
+    <% if (allTotal > 0) { %>
+      <div class="notif-page-toolbar">
+        <% if (unreadTotal > 0) { %>
+          <form method="POST" action="/notificacoes/ler-todas">
+            <%- include('partials/csrf-field') %>
+            <% hidden(); %>
+            <button type="submit" class="btn btn-outline btn-sm"><%- icon('check', 16) %>Marcar todas como lidas</button>
+          </form>
+        <% } %>
+        <form method="POST" action="/notificacoes/apagar-todas" data-confirm="Apagar todas as suas notificações? Esta ação não pode ser desfeita.">
+          <%- include('partials/csrf-field') %>
+          <button type="submit" class="btn btn-danger btn-sm"><%- icon('trash2', 16) %>Apagar todas</button>
+        </form>
+      </div>
     <% } %>
   </div>
 
@@ -58,7 +66,6 @@
             </div>
             <p class="notif-page-message"><%= n.details || n.message %></p>
           </div>
-          <% if (!n.read || n.link.indexOf('/notificacoes') !== 0) { %>
           <div class="notif-page-actions">
             <% if (n.link.indexOf('/notificacoes') !== 0) { %>
               <form method="POST" action="/notificacoes/<%= n._id %>/abrir">
@@ -74,8 +81,12 @@
                 <button type="submit" class="btn btn-outline btn-sm">Marcar como lida</button>
               </form>
             <% } %>
+            <form method="POST" action="/notificacoes/<%= n._id %>/excluir">
+              <%- include('partials/csrf-field') %>
+              <% hidden(); %>
+              <button type="submit" class="btn btn-outline btn-sm notif-page-delete"><%- icon('trash2', 16) %>Apagar<span class="sr-only"> notificação: <%= n.message %></span></button>
+            </form>
           </div>
-          <% } %>
         </li>
       <% }) %>
     </ul>

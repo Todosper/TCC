@@ -72,7 +72,7 @@ router.get("/notificacoes", requireAuth, asyncHandler(async (req, res) => {
   const query = { recipient: req.session.user.id };
   if (filter === "unread") query.read = false;
 
-  const [{ items: notifications, total, totalPages, page }, unreadTotal] = await Promise.all([
+  const [{ items: notifications, total, totalPages, page }, unreadTotal, allTotal] = await Promise.all([
     paginate({
       page: req.query.page,
       pageSize: PAGE_SIZE,
@@ -80,6 +80,7 @@ router.get("/notificacoes", requireAuth, asyncHandler(async (req, res) => {
       find: (skip, limit) => Notification.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     }),
     Notification.countDocuments({ recipient: req.session.user.id, read: false }),
+    Notification.countDocuments({ recipient: req.session.user.id }),
   ]);
 
   res.render("notifications", {
@@ -87,6 +88,7 @@ router.get("/notificacoes", requireAuth, asyncHandler(async (req, res) => {
     notifications,
     total,
     unreadTotal,
+    allTotal,
     filter,
     types: NOTIFICATION_TYPES,
     page,
@@ -117,6 +119,20 @@ router.post("/notificacoes/:id/lida", requireAuth, asyncHandler(async (req, res)
     await Notification.updateOne({ _id: req.params.id, recipient: req.session.user.id }, { read: true });
   }
   res.redirect(listUrl(req.body));
+}));
+
+// Apaga uma notificação. Só apaga as do próprio usuário.
+router.post("/notificacoes/:id/excluir", requireAuth, asyncHandler(async (req, res) => {
+  if (isObjectIdString(req.params.id)) {
+    await Notification.deleteOne({ _id: req.params.id, recipient: req.session.user.id });
+  }
+  res.redirect(listUrl(req.body));
+}));
+
+// Apaga todas as notificações do usuário (lidas e não lidas).
+router.post("/notificacoes/apagar-todas", requireAuth, asyncHandler(async (req, res) => {
+  await Notification.deleteMany({ recipient: req.session.user.id });
+  res.redirect("/notificacoes");
 }));
 
 module.exports = router;

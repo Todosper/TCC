@@ -326,3 +326,10 @@
 
 .notif-page-item:target { outline: 2px solid var(--green-600); outline-offset: 2px; }
 .dark .notif-page-item:target { outline-color: var(--green-dm-primary); }
+
+.notif-page-toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.notif-page-toolbar form { margin: 0; }
+.notif-page-delete { color: var(--red-700); border-color: var(--red-200); }
+.notif-page-delete:hover { background: var(--red-50); }
+.dark .notif-page-delete { color: #fca5a5; border-color: #7f1d1d; }
+.dark .notif-page-delete:hover { background: #3d0c0c; }
