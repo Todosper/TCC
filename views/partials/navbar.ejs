@@ -58,6 +58,7 @@
               <div id="notif-list" aria-live="polite">
                 <div class="notif-empty">Nenhuma notificação</div>
               </div>
+              <a href="/notificacoes" class="notif-footer">Ver todas as notificações</a>
             </div>
           </div>
           <a href="/profile" class="navbar-avatar-btn"<%- navPath === '/profile' ? ' aria-current="page"' : '' %>>
@@ -96,6 +97,7 @@
         <% if (isAdmin) { %>
           <a href="/admin" class="navbar-mobile-link navbar-mobile-link-icon"><%- icon('shield', 16) %>Painel Admin</a>
         <% } %>
+        <a href="/notificacoes" class="navbar-mobile-link navbar-mobile-link-icon"><%- icon('bell', 16) %>Notificações</a>
         <a href="/profile" class="navbar-mobile-link navbar-mobile-link-icon"><%- icon('user', 16) %>Meu Perfil</a>
         <form method="POST" action="/logout">
           <%- include('csrf-field') %>

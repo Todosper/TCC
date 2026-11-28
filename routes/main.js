@@ -13,7 +13,7 @@ const Report = require("../models/Report");
 const TopicFollow = require("../models/TopicFollow");
 const FlaggedPost = require("../models/FlaggedPost");
 const { CATEGORIES } = require("../models/categories");
-const { createNotification, notifyTopicFollowers } = require("../helpers/notifications");
+const { createNotification, notifyTopicFollowers, notifyPostHeld } = require("../helpers/notifications");
 const { buildSearchRegex, significantWords } = require("../helpers/search");
 const { asString, isObjectIdString, paginate, parsePage } = require("../helpers/query");
 const { LAST_PAGE, loadCommentsPage, commentUrl } = require("../helpers/commentPages");
@@ -236,6 +236,12 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
         content: moderated.values.body,
         blockedTerms: moderated.blockedTerms,
       });
+      await notifyPostHeld({
+        kind: "topic",
+        authorId: req.session.user.id,
+        authorName: req.session.user.name,
+        title: moderated.values.title,
+      });
       return res.redirect("/forum?analise=1");
     }
 
@@ -414,6 +420,13 @@ router.post("/forum/topico/:id/responder", requireAuth, contentLimiter, asyncHan
       topic: topic._id,
       content: moderated.values.text,
       blockedTerms: moderated.blockedTerms,
+    });
+    await notifyPostHeld({
+      kind: "comment",
+      authorId: req.session.user.id,
+      authorName: req.session.user.name,
+      title: topic.title,
+      topicId: topic._id,
     });
     return res.redirect(`/forum/topico/${topic._id}?analise=1`);
   }

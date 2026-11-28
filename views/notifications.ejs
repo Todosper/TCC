@@ -1,0 +1,82 @@
+<%
+  var tabs = [
+    { id: 'all', label: 'Todas' },
+    { id: 'unread', label: 'Não lidas' + (unreadTotal > 0 ? ' (' + unreadTotal + ')' : '') }
+  ];
+  var hidden = function () { %>
+    <input type="hidden" name="filter" value="<%= filter %>">
+    <input type="hidden" name="page" value="<%= page %>">
+  <% };
+%>
+<div class="container-sm page-pad notifications-page">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Notificações</h1>
+      <p class="page-subtitle">
+        <%= unreadTotal > 0 ? (unreadTotal === 1 ? 'Você tem 1 notificação não lida.' : 'Você tem ' + unreadTotal + ' notificações não lidas.') : 'Você está em dia com suas notificações.' %>
+      </p>
+    </div>
+    <% if (unreadTotal > 0) { %>
+      <form method="POST" action="/notificacoes/ler-todas">
+        <%- include('partials/csrf-field') %>
+        <% hidden(); %>
+        <button type="submit" class="btn btn-outline btn-sm"><%- icon('check', 16) %>Marcar todas como lidas</button>
+      </form>
+    <% } %>
+  </div>
+
+  <nav class="tabs" aria-label="Filtrar notificações">
+    <% tabs.forEach(function (t) { %>
+      <a href="/notificacoes<%= t.id === 'all' ? '' : '?filter=' + t.id %>" class="tab-btn <%= filter === t.id ? 'active' : '' %>"<%- filter === t.id ? ' aria-current="page"' : '' %>><%= t.label %></a>
+    <% }) %>
+  </nav>
+
+  <% if (notifications.length === 0) { %>
+    <div class="card suggestion-empty notif-page-empty">
+      <%- icon('bell', 48) %>
+      <% if (filter === 'unread') { %>
+        <h2>Nenhuma notificação não lida</h2>
+        <p>Você já viu tudo o que chegou até agora.</p>
+        <a href="/notificacoes" class="btn btn-outline">Ver todas</a>
+      <% } else { %>
+        <h2>Nenhuma notificação por enquanto</h2>
+        <p>Avisos sobre suas respostas, sugestões e publicações em análise aparecerão aqui.</p>
+      <% } %>
+    </div>
+  <% } else { %>
+    <ul class="notif-page-list">
+      <% notifications.forEach(function (n) {
+        var meta = types[n.type] || { label: 'Aviso', icon: 'bell', tone: 'gray' };
+      %>
+        <li class="card notif-page-item<%= n.read ? '' : ' notif-page-unread' %>">
+          <span class="notif-page-icon notif-tone-<%= meta.tone %>" aria-hidden="true"><%- icon(meta.icon, 20) %></span>
+          <div class="notif-page-body">
+            <div class="notif-page-meta">
+              <span class="badge badge-<%= meta.tone %>"><%= meta.label %></span>
+              <% if (!n.read) { %><span class="notif-page-new">Não lida</span><% } %>
+              <time datetime="<%= new Date(n.createdAt).toISOString() %>"><%= fmtDateTime(n.createdAt) %></time>
+            </div>
+            <p class="notif-page-message"><%= n.message %></p>
+          </div>
+          <div class="notif-page-actions">
+            <form method="POST" action="/notificacoes/<%= n._id %>/abrir">
+              <%- include('partials/csrf-field') %>
+              <% hidden(); %>
+              <button type="submit" class="btn btn-secondary btn-sm">Abrir<span class="sr-only"> notificação: <%= n.message %></span></button>
+            </form>
+            <% if (!n.read) { %>
+              <form method="POST" action="/notificacoes/<%= n._id %>/lida">
+                <%- include('partials/csrf-field') %>
+                <% hidden(); %>
+                <button type="submit" class="btn btn-outline btn-sm">Marcar como lida</button>
+              </form>
+            <% } %>
+          </div>
+        </li>
+      <% }) %>
+    </ul>
+
+    <%- include('partials/pagination') %>
+    <p class="notif-page-footnote">As notificações são removidas automaticamente depois de 30 dias.</p>
+  <% } %>
+</div>
