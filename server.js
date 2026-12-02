@@ -110,6 +110,12 @@ app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  // HSTS: depois de uma visita por HTTPS, o navegador passa a recusar HTTP puro
+  // neste site. Só em produção (em localhost o navegador ignoraria de qualquer
+  // forma, mas assim fica explícito). 180 dias; sem includeSubDomains/preload.
+  if (isProduction) {
+    res.setHeader("Strict-Transport-Security", "max-age=15552000");
+  }
   next();
 });
 
