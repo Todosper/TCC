@@ -89,10 +89,12 @@
             <form method="POST" action="/admin/forum/<%= topic._id %>/excluir" class="inline-form"
               data-confirm="Excluir este tópico e todas as respostas? Esta ação não pode ser desfeita.">
               <%- include('partials/csrf-field') %>
+              <input type="hidden" name="from" value="topic">
               <button type="submit" class="danger"><%- icon('trash2', 14) %>Remover</button>
             </form>
             <form method="POST" action="/admin/forum/<%= topic._id %>/toggle-lock" class="inline-form">
               <%- include('partials/csrf-field') %>
+              <input type="hidden" name="from" value="topic">
               <button type="submit" class="warn"><%- icon('lock', 14) %><%= topic.locked ? 'Reabrir' : 'Encerrar' %></button>
             </form>
           </div>

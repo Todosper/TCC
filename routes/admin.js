@@ -244,6 +244,8 @@ router.post("/forum/:id/toggle-lock", asyncHandler(async (req, res) => {
       topic.locked = !topic.locked;
       await topic.save();
       await logModeration(req, "forum", `${topic.locked ? "encerrou" : "reabriu"} o tópico "${excerpt(topic.title)}"`);
+      // Se a ação partiu da página do tópico, volta para ela (atualizada).
+      if (asString(req.body.from) === "topic") return res.redirect(`/forum/topico/${topic._id}`);
     }
   }
   res.redirect("/admin/forum");
@@ -254,6 +256,8 @@ router.post("/forum/:id/excluir", asyncHandler(async (req, res) => {
     const topic = await Topic.findById(req.params.id).select("title authorName").lean();
     await deleteTopicCascade(req.params.id);
     if (topic) await logModeration(req, "forum", `excluiu o tópico "${excerpt(topic.title)}" de ${topic.authorName}`);
+    // Se a ação partiu da página do tópico, ele não existe mais: volta ao fórum.
+    if (asString(req.body.from) === "topic") return res.redirect("/forum?removido=1");
   }
   res.redirect("/admin/forum");
 }));
