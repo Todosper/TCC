@@ -1,7 +1,3 @@
-/* ============================================================
-   Fórum (listagem), Criar Tópico, Detalhe do Tópico
-   ============================================================ */
-
 .page-pad { padding: 2.5rem 0; }
 
 .page-header-row {
@@ -54,7 +50,6 @@
 .sort-buttons { display: flex; gap: 0.5rem; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 
-/* Tópicos parecidos (novo tópico) */
 .similar-topics {
   margin-top: 0.5rem; padding: 0.75rem 0.875rem; border-radius: 0.75rem;
   background: var(--gray-50); border: 1px solid var(--gray-200);
@@ -126,7 +121,6 @@
 .topic-list-icon.is-new svg { color: var(--green-700); }
 .topic-list-icon.is-locked svg { color: var(--gray-500); }
 
-/* Notice box (amber) */
 .notice-box {
   display: flex; gap: 0.75rem;
   padding: 1rem;
@@ -142,13 +136,11 @@
 .notice-box.gray svg { color: var(--gray-500); }
 .notice-box.gray p { color: var(--gray-500); }
 
-/* Create topic form */
 .create-form-card { display: flex; flex-direction: column; gap: 1rem; }
 .preview-card h2 { font-size: 1.125rem; font-weight: 700; color: var(--gray-900); margin: 0 0 0.5rem; }
 .preview-body { margin-top: 1rem; font-size: 0.875rem; color: var(--gray-700); line-height: 1.6; white-space: pre-wrap; }
 .preview-placeholder { color: var(--gray-500); font-style: italic; }
 
-/* Topic detail */
 .breadcrumb {
   display: flex; align-items: center; gap: 0.5rem;
   font-size: 0.875rem; color: var(--gray-500);

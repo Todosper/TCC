@@ -1,7 +1,3 @@
-/* ============================================================
-   Página FAQ
-   ============================================================ */
-
 .faq-header { text-align: center; margin-bottom: 2.5rem; }
 .faq-pill {
   display: inline-flex; align-items: center; gap: 0.5rem;
@@ -111,12 +107,10 @@
 .faq-cta h3 { font-weight: 600; margin: 0 0 0.5rem; }
 .faq-cta p { color: var(--green-100); font-size: 0.875rem; margin: 0 0 1rem; }
 
-/* O botão "Buscar" fica à direita; o "x" de limpar a busca fica antes dele. */
 .faq-search-clear { right: 6rem; }
 .dark .faq-cat-card.active { background: var(--green-dm-bg); border-color: var(--green-dm-primary); }
 .dark .faq-cat-card.active .ccount { color: var(--green-dm-text); }
 
-/* Link para a resposta completa (dentro do acordeão) e página própria da pergunta */
 .faq-more-link {
   display: inline-flex; align-items: center; gap: 0.25rem; margin-top: 0.75rem;
   font-size: 0.875rem; font-weight: 500; color: var(--green-700); text-decoration: none;

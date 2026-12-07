@@ -8,6 +8,10 @@ const Comment = require("../models/Comment");
 const Faq = require("../models/Faq");
 const FaqCategory = require("../models/FaqCategory");
 const Suggestion = require("../models/Suggestion");
+const {
+  SUPPORT_GOAL, RESPONSE_DAYS, STATUS_LABEL, awaitingQuery, decorate,
+  notifySuggestionParticipants,
+} = require("../helpers/suggestions");
 const Notification = require("../models/Notification");
 const Report = require("../models/Report");
 const FlaggedPost = require("../models/FlaggedPost");
@@ -24,8 +28,6 @@ const firebase = require("../helpers/firebase");
 const PAGE_SIZE = 20;
 const FAQ_DETAILS_MAX = 10000;
 
-// Cores e ícones disponíveis para as categorias do FAQ (devem existir no CSS e
-// no mapa de ícones de views/faq.ejs).
 const FAQ_CATEGORY_COLORS = [
   { cls: "faqcat-emerald", label: "Verde" },
   { cls: "faqcat-blue", label: "Azul" },
@@ -48,20 +50,17 @@ const notFoundAdmin = (res) => res.status(404).render("404", { title: "Não enco
 
 router.use(requireAdmin);
 
-// ─── DASHBOARD ──────────────────────────────────────────────────────────────
 router.get("/", asyncHandler(async (req, res) => {
-  // Início do mês no horário de Brasília (UTC-3), e não no fuso do servidor.
   const brasiliaNow = new Date(Date.now() - 3 * 60 * 60 * 1000);
   const startOfMonth = new Date(Date.UTC(brasiliaNow.getUTCFullYear(), brasiliaNow.getUTCMonth(), 1, 3, 0, 0));
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [
     userCount, topicCount, commentCount, faqCount, blockedCount, pendingSuggestionCount, pendingReportCount,
-    pendingHeldCount,
+    pendingHeldCount, awaitingResponseCount, overdueResponseCount,
     newUsersThisMonth, newTopicsThisWeek, newCommentsThisWeek, newFaqsThisWeek,
     recentTopics, recentUsers,
   ] = await Promise.all([
-    // Totais sem filtro: estimatedDocumentCount lê só os metadados da coleção.
     User.estimatedDocumentCount(),
     Topic.estimatedDocumentCount(),
     Comment.estimatedDocumentCount(),
@@ -70,13 +69,13 @@ router.get("/", asyncHandler(async (req, res) => {
     Suggestion.countDocuments({ moderationStatus: "pending" }),
     Report.countDocuments({ status: "pending" }),
     FlaggedPost.countDocuments({ status: "pending" }),
-    // Variações do período exibidas nos cartões do painel.
+    Suggestion.countDocuments(awaitingQuery()),
+    Suggestion.countDocuments(awaitingQuery(true)),
     User.countDocuments({ createdAt: { $gte: startOfMonth } }),
     Topic.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
     Comment.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
     Faq.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
     Topic.find().sort({ createdAt: -1 }).limit(3).select("title createdAt").lean(),
-    // Sem .lean(): a view chama u.roleLabel(), que é um método do model.
     User.find().sort({ createdAt: -1 }).limit(3).select("name role createdAt"),
   ]);
 
@@ -85,7 +84,7 @@ router.get("/", asyncHandler(async (req, res) => {
     tab: "dashboard",
     stats: {
       userCount, topicCount, commentCount, faqCount, blockedCount, pendingSuggestionCount, pendingReportCount,
-      pendingHeldCount,
+      pendingHeldCount, awaitingResponseCount, overdueResponseCount,
       newUsersThisMonth, newTopicsThisWeek, newCommentsThisWeek, newFaqsThisWeek,
     },
     recentTopics,
@@ -93,13 +92,11 @@ router.get("/", asyncHandler(async (req, res) => {
   });
 }));
 
-// ─── GERENCIAR FAQ ──────────────────────────────────────────────────────────
 router.get("/faq", asyncHandler(async (req, res) => {
   const faqs = await Faq.find().populate("category").sort({ createdAt: -1 });
   res.render("admin/faq", { title: "Gerenciar FAQ", tab: "faq", faqs });
 }));
 
-// Valida os campos do formulário de pergunta. Devolve { values, errors }.
 async function validateFaqForm(body) {
   const question = asString(body.question).trim();
   const answer = asString(body.answer).trim();
@@ -118,7 +115,6 @@ async function validateFaqForm(body) {
 router.get("/faq/novo", asyncHandler(async (req, res) => {
   const categories = await FaqCategory.find();
 
-  // Com ?topico=<id>, preenche o formulário com o título e a resposta marcada como solução.
   let prefill = null;
   const topicId = asString(req.query.topico);
   if (isObjectIdString(topicId)) {
@@ -151,8 +147,6 @@ router.get("/faq/:id/editar", asyncHandler(async (req, res) => {
 router.post("/faq/:id/editar", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/faq");
 
-  // findByIdAndUpdate não roda as validações do schema, então elas são feitas
-  // aqui, com a mesma regra do cadastro de nova pergunta.
   const { values, errors } = await validateFaqForm(req.body);
   if (Object.keys(errors).length > 0) {
     const categories = await FaqCategory.find();
@@ -175,7 +169,6 @@ router.post("/faq/:id/excluir", asyncHandler(async (req, res) => {
   res.redirect("/admin/faq");
 }));
 
-// ─── CATEGORIAS DO FAQ ──────────────────────────────────────────────────────
 async function renderFaqCategories(res, { errors = {}, form = {}, status = 200, notice = null } = {}) {
   const [categories, countRows] = await Promise.all([
     FaqCategory.find().sort({ name: 1 }).lean(),
@@ -216,8 +209,6 @@ router.post("/faq-categorias", asyncHandler(async (req, res) => {
   res.redirect("/admin/faq-categorias?ok=created");
 }));
 
-// Só categorias sem perguntas podem ser excluídas, para nunca deixar uma
-// pergunta sem categoria.
 router.post("/faq-categorias/:id/excluir", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/faq-categorias");
   if (await Faq.exists({ category: req.params.id })) {
@@ -231,7 +222,6 @@ router.post("/faq-categorias/:id/excluir", asyncHandler(async (req, res) => {
   res.redirect("/admin/faq-categorias?ok=deleted");
 }));
 
-// ─── MODERAR FÓRUM ──────────────────────────────────────────────────────────
 router.get("/forum", asyncHandler(async (req, res) => {
   const { items: topics, total, totalPages, page: safePage } = await paginate({
     page: req.query.page,
@@ -268,8 +258,6 @@ router.post("/forum/:id/excluir", asyncHandler(async (req, res) => {
   res.redirect("/admin/forum");
 }));
 
-// Exclusão de um único comentário, sem apagar o tópico inteiro. Volta para o
-// tópico de origem.
 router.post("/forum/comentario/:id/excluir", asyncHandler(async (req, res) => {
   const topicIdFromForm = asString(req.body.topicId);
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/forum");
@@ -283,8 +271,6 @@ router.post("/forum/comentario/:id/excluir", asyncHandler(async (req, res) => {
   res.redirect(isObjectIdString(String(topicId)) ? `/forum/topico/${topicId}` : "/admin/forum");
 }));
 
-// ─── DENÚNCIAS ──────────────────────────────────────────────────────────────
-// Fila de moderação das denúncias enviadas pelos usuários.
 const REPORT_FILTERS = ["all", "pending", "reviewed", "dismissed"];
 
 router.get("/denuncias", asyncHandler(async (req, res) => {
@@ -296,8 +282,6 @@ router.get("/denuncias", asyncHandler(async (req, res) => {
     page: req.query.page,
     pageSize: PAGE_SIZE,
     count: () => Report.countDocuments(query),
-    // A tela mostra o título do tópico e o texto do comentário: o populate
-    // busca só esses campos. Pendentes primeiro, as mais antigas na frente.
     find: (skip, limit) => Report.find(query)
       .populate("topic", "title")
       .populate("comment", "text")
@@ -326,8 +310,6 @@ router.post("/denuncias/:id/status", asyncHandler(async (req, res) => {
   res.redirect("/admin/denuncias");
 }));
 
-// Exclui o conteúdo denunciado (a resposta, ou o tópico inteiro quando a
-// denúncia é sobre o tópico). As denúncias sobre ele saem da fila junto.
 router.post("/denuncias/:id/excluir-conteudo", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/denuncias");
   const report = await Report.findById(req.params.id).lean();
@@ -350,9 +332,6 @@ router.post("/denuncias/:id/excluir-conteudo", asyncHandler(async (req, res) => 
   res.redirect("/admin/denuncias");
 }));
 
-// ─── POSTAGENS EM ANÁLISE (moderação automática) ────────────────────────────
-// Tópicos e respostas bloqueados por conterem termos proibidos (ver
-// helpers/moderation.js). Nada disso aparece no fórum até ser aprovado.
 const HELD_FILTERS = ["all", "pending", "approved", "rejected"];
 
 router.get("/retidos", asyncHandler(async (req, res) => {
@@ -396,8 +375,6 @@ router.post("/retidos/:id/aprovar", asyncHandler(async (req, res) => {
     if (topic.locked) return res.redirect("/admin/retidos?erro=encerrado");
   }
 
-  // Marca como aprovada antes de publicar: dois cliques seguidos não geram
-  // duas publicações.
   const claimed = await FlaggedPost.findOneAndUpdate(
     { _id: held._id, status: "pending" },
     { status: "approved", reviewedAt: new Date() }
@@ -445,7 +422,6 @@ router.post("/retidos/:id/aprovar", asyncHandler(async (req, res) => {
         `/forum/topico/${topic._id}`
       );
     }
-    // Quem segue o tópico também é avisado agora que a resposta foi publicada.
     await notifyTopicFollowers(topic, held.author, held.authorName);
   }
   res.redirect("/admin/retidos");
@@ -475,20 +451,20 @@ router.post("/retidos/:id/rejeitar", asyncHandler(async (req, res) => {
   res.redirect("/admin/retidos");
 }));
 
-// ─── MODERAR SUGESTÕES ─────────────────────────────────────────────────────
-const SUGGESTION_FILTERS = ["all", "pending", "approved", "rejected"];
+const SUGGESTION_FILTERS = ["all", "pending", "awaiting", "approved", "rejected"];
+const RESPONSE_MAX = 2000;
+const DEPARTMENT_MAX = 80;
 
 router.get("/sugestoes", asyncHandler(async (req, res) => {
   const requested = asString(req.query.filter);
   const filter = SUGGESTION_FILTERS.includes(requested) ? requested : "pending";
-  const query = filter === "all" ? {} : { moderationStatus: filter };
+  const query = filter === "all" ? {} : filter === "awaiting" ? awaitingQuery() : { moderationStatus: filter };
 
-  // Pendentes: as mais antigas primeiro (ordem de chegada). Demais: as mais
-  // apoiadas primeiro e, em empate, as mais recentes. A lista de votos não é
-  // trazida, a tela só mostra a quantidade.
-  const sortSpec = filter === "pending" ? { createdAt: 1 } : { supportCount: -1, createdAt: -1 };
+  const sortSpec = filter === "pending" ? { createdAt: 1 }
+    : filter === "awaiting" ? { goalReachedAt: 1 }
+    : { supportCount: -1, createdAt: -1 };
 
-  const { items: suggestions, total, totalPages, page: safePage } = await paginate({
+  const { items, total, totalPages, page: safePage } = await paginate({
     page: req.query.page,
     pageSize: PAGE_SIZE,
     count: () => Suggestion.countDocuments(query),
@@ -502,34 +478,49 @@ router.get("/sugestoes", asyncHandler(async (req, res) => {
     ]),
   });
 
+  const [awaitingCount, overdueCount] = await Promise.all([
+    Suggestion.countDocuments(awaitingQuery()),
+    Suggestion.countDocuments(awaitingQuery(true)),
+  ]);
+
   res.render("admin/suggestions", {
-    title: "Moderar Sugestões", tab: "suggestions", suggestions, total, filter,
+    title: "Moderar Sugestões", tab: "suggestions", suggestions: items.map(decorate), total, filter,
+    awaitingCount, overdueCount, responseDays: RESPONSE_DAYS,
     page: safePage, totalPages, baseQuery: `filter=${encodeURIComponent(filter)}`, basePath: "/admin/sugestoes",
   });
 }));
+
+const renderSuggestionDetail = (res, suggestion, { errors = {}, form = null, status = 200 } = {}) => {
+  const supportCount = (suggestion.votes || []).length;
+  const info = decorate({ ...suggestion.toObject(), votes: undefined, supportCount });
+  res.status(status).render("admin/suggestion-detail", {
+    title: "Avaliar sugestão", tab: "suggestions", suggestion, info, supportCount, errors, form,
+    goal: SUPPORT_GOAL, responseDays: RESPONSE_DAYS,
+  });
+};
 
 router.get("/sugestoes/:id", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/sugestoes");
   const suggestion = await Suggestion.findById(req.params.id);
   if (!suggestion) return res.redirect("/admin/sugestoes");
-  res.render("admin/suggestion-detail", { title: "Avaliar sugestão", tab: "suggestions", suggestion, errors: {} });
+  renderSuggestionDetail(res, suggestion);
 }));
 
-// O autor é avisado mesmo quando a sugestão é anônima: o anonimato vale para a
-// exibição pública, e a notificação só é vista por ele.
 router.post("/sugestoes/:id/aprovar", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/sugestoes");
   const suggestion = await Suggestion.findById(req.params.id);
-  await Suggestion.findByIdAndUpdate(req.params.id, {
-    moderationStatus: "approved", publishedAt: new Date(), rejectionReason: "",
-  });
-  if (suggestion) {
+  if (suggestion && suggestion.moderationStatus !== "approved") {
+    const now = new Date();
+    await Suggestion.findByIdAndUpdate(req.params.id, {
+      moderationStatus: "approved", publishedAt: now, rejectionReason: "",
+      $push: { history: { type: "published", at: now } },
+    });
     await logModeration(req, "suggestions", `aprovou a sugestão "${excerpt(suggestion.title)}"`);
     await createNotification(
       suggestion.author,
       "suggestion_approved",
       `Sua sugestão "${suggestion.title}" foi aprovada e já está visível no campus!`,
-      `/sugestoes`
+      `/sugestoes/${suggestion._id}`
     );
   }
   res.redirect("/admin/sugestoes");
@@ -556,32 +547,74 @@ router.post("/sugestoes/:id/rejeitar", asyncHandler(async (req, res) => {
 router.post("/sugestoes/:id/status", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/sugestoes");
   const status = asString(req.body.status);
-  const statusReason = asString(req.body.statusReason).trim();
-  const validStatuses = ["analysis", "planned", "implemented", "not_implemented"];
-  if (!validStatuses.includes(status)) return res.redirect(`/admin/sugestoes/${req.params.id}`);
+  const responseText = asString(req.body.response).trim();
+  const department = asString(req.body.department).trim();
+  const expectedRaw = asString(req.body.expectedDate).trim();
+  if (!Object.keys(STATUS_LABEL).includes(status)) return res.redirect(`/admin/sugestoes/${req.params.id}`);
 
   const suggestion = await Suggestion.findById(req.params.id);
   if (!suggestion) return res.redirect("/admin/sugestoes");
+  if (suggestion.moderationStatus !== "approved") return res.redirect(`/admin/sugestoes/${req.params.id}`);
 
-  if (status === "not_implemented" && !statusReason) {
-    return res.status(400).render("admin/suggestion-detail", {
-      title: "Avaliar sugestão", tab: "suggestions", suggestion,
-      errors: { statusReason: "Informe uma justificativa para este status." },
-    });
+  const form = { status, response: responseText, department, expectedDate: expectedRaw };
+  const errors = {};
+  if (responseText.length > RESPONSE_MAX) errors.response = `A resposta pode ter no máximo ${RESPONSE_MAX} caracteres.`;
+  else if (status === "not_implemented" && !responseText) errors.response = "Explique à comunidade por que a sugestão não será implementada.";
+  if (department.length > DEPARTMENT_MAX) errors.department = `O setor pode ter no máximo ${DEPARTMENT_MAX} caracteres.`;
+
+  let expectedDate = null;
+  if (expectedRaw && status === "planned") {
+    expectedDate = /^\d{4}-\d{2}-\d{2}$/.test(expectedRaw) ? new Date(`${expectedRaw}T12:00:00-03:00`) : null;
+    if (!expectedDate || Number.isNaN(expectedDate.getTime())) errors.expectedDate = "Informe uma data válida.";
   }
+  if (Object.keys(errors).length) return renderSuggestionDetail(res, suggestion, { errors, form, status: 400 });
 
-  await Suggestion.findByIdAndUpdate(req.params.id, {
-    status,
-    statusReason: status === "not_implemented" ? statusReason : "",
-  });
-  const statusLabels = { analysis: "em análise", planned: "planejada", implemented: "implementada", not_implemented: "não implementada" };
-  await logModeration(req, "suggestions", `alterou o status da sugestão "${excerpt(suggestion.title)}" para "${statusLabels[status]}"`);
-  await createNotification(
-    suggestion.author,
-    "suggestion_status",
-    `Sua sugestão "${suggestion.title}" teve o status alterado para "${statusLabels[status]}".`,
-    `/sugestoes`
-  );
+  const now = new Date();
+  const previous = suggestion.officialResponse || {};
+  const statusChanged = status !== suggestion.status;
+  const responseChanged = responseText !== (previous.text || "");
+
+  suggestion.status = status;
+  suggestion.statusReason = status === "not_implemented" ? responseText : "";
+  suggestion.expectedDate = expectedDate;
+  if (statusChanged) {
+    suggestion.statusUpdatedAt = now;
+    suggestion.history.push({ type: "status", status, at: now });
+  }
+  if (!responseText) {
+    suggestion.officialResponse = { text: "", department: "", respondedAt: null, respondedByName: "" };
+  } else {
+    suggestion.officialResponse = {
+      text: responseText,
+      department,
+      respondedAt: responseChanged || !previous.respondedAt ? now : previous.respondedAt,
+      respondedByName: responseChanged || !previous.respondedByName ? req.session.user.name : previous.respondedByName,
+    };
+    if (responseChanged) suggestion.history.push({ type: "response", at: now });
+  }
+  await suggestion.save();
+
+  if (statusChanged || responseChanged) {
+    const label = STATUS_LABEL[status].toLowerCase();
+    const title = suggestion.title;
+    let authorMessage;
+    let supporterMessage;
+    let type;
+    if (responseText && responseChanged) {
+      type = "suggestion_response";
+      authorMessage = `A direção respondeu à sua sugestão "${title}" (${label}).`;
+      supporterMessage = `A direção respondeu à sugestão "${title}", que você apoia (${label}).`;
+    } else {
+      type = "suggestion_status";
+      authorMessage = `Sua sugestão "${title}" teve o status alterado para "${label}".`;
+      supporterMessage = `A sugestão "${title}", que você apoia, agora está "${label}".`;
+    }
+    await notifySuggestionParticipants(suggestion, { type, authorMessage, supporterMessage });
+    const what = [statusChanged ? `alterou o status da sugestão "${excerpt(title)}" para "${label}"` : null,
+      responseChanged ? `${statusChanged ? "e " : ""}${responseText ? "publicou resposta da direção na" : "removeu a resposta da direção da"} sugestão${statusChanged ? "" : ` "${excerpt(title)}"`}` : null]
+      .filter(Boolean).join(" ");
+    await logModeration(req, "suggestions", what);
+  }
   res.redirect(`/admin/sugestoes/${req.params.id}`);
 }));
 
@@ -593,9 +626,6 @@ router.post("/sugestoes/:id/excluir", asyncHandler(async (req, res) => {
   res.redirect("/admin/sugestoes");
 }));
 
-// ─── HISTÓRICO DE MODERAÇÃO ─────────────────────────────────────────────────
-// Quem fez o quê no painel (exclusões, aprovações, bloqueios...), do mais recente
-// para o mais antigo. Os registros são criados por logModeration() nas rotas acima.
 router.get("/historico", asyncHandler(async (req, res) => {
   const category = ModerationLog.CATEGORIES.includes(asString(req.query.categoria)) ? asString(req.query.categoria) : "all";
   const filter = category === "all" ? {} : { category };
@@ -613,7 +643,6 @@ router.get("/historico", asyncHandler(async (req, res) => {
   });
 }));
 
-// ─── USUÁRIOS ───────────────────────────────────────────────────────────────
 const isSelf = (req, user) => String(user._id) === String(req.session.user.id);
 
 router.get("/users", asyncHandler(async (req, res) => {
@@ -626,7 +655,6 @@ router.get("/users", asyncHandler(async (req, res) => {
     page: req.query.page,
     pageSize: PAGE_SIZE,
     count: () => User.countDocuments(filter),
-    // Nunca traz o hash da senha para esta tela.
     find: (skip, limit) => User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit)
       .select("name email role isAdmin status createdAt"),
   });
@@ -649,15 +677,12 @@ router.post("/users/:id/toggle-status", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/users");
   const user = await User.findById(req.params.id);
   if (user) {
-    // Bloquear a si mesmo ou a outro administrador poderia deixar o painel sem
-    // ninguém com acesso. Desbloquear é sempre permitido.
     if (user.status === "ativo") {
       if (isSelf(req, user)) return res.redirect("/admin/users?erro=self");
       if (user.isAdmin) return res.redirect("/admin/users?erro=admin");
     }
     user.status = user.status === "ativo" ? "bloqueado" : "ativo";
     await user.save();
-    // Aplica o bloqueio/desbloqueio na hora, sem esperar o cache de conta expirar.
     invalidateUserCache(user._id);
     await logModeration(req, "users", `${user.status === "bloqueado" ? "bloqueou" : "desbloqueou"} o usuário ${user.name}`);
   }
@@ -682,8 +707,6 @@ router.post("/users/:id/toggle-admin", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/admin/users");
   const user = await User.findById(req.params.id);
   if (user && !(user.isAdmin && isSelf(req, user))) {
-    // Não remove o acesso de quem for o único administrador restante: sem
-    // isso, seria possível zerar o acesso administrativo do sistema.
     if (user.isAdmin) {
       const adminCount = await User.countDocuments({ isAdmin: true });
       if (adminCount <= 1) return res.redirect("/admin/users?erro=lastadmin");
@@ -703,15 +726,11 @@ router.post("/users/:id/excluir", asyncHandler(async (req, res) => {
 
   if (isSelf(req, user)) return res.redirect("/admin/users?erro=self");
 
-  // Não exclui a única conta de administrador restante.
   if (user.isAdmin) {
     const adminCount = await User.countDocuments({ isAdmin: true });
     if (adminCount <= 1) return res.redirect("/admin/users?erro=lastadmin");
   }
 
-  // Conta vinculada ao Firebase: apaga lá primeiro. Se falhar, a exclusão é
-  // interrompida sem mexer em nada no MongoDB, para nunca sobrar conta órfã no
-  // Firebase nem usuário pela metade. O admin pode tentar de novo.
   if (user.firebaseUid) {
     try {
       if (!firebase.isAdminConfigured()) {
@@ -726,19 +745,12 @@ router.post("/users/:id/excluir", asyncHandler(async (req, res) => {
 
   const ANONYMOUS_LABEL = "Usuário removido";
 
-  // O conteúdo público (tópicos, comentários, sugestões) é mantido para
-  // preservar o histórico do fórum, mas o nome exibido é substituído. O campo
-  // `author` continua apontando para o id do usuário excluído; as telas só
-  // exibem `authorName`, então isso não afeta a exibição.
   await Promise.all([
     Topic.updateMany({ author: user._id }, { authorName: ANONYMOUS_LABEL }),
     Comment.updateMany({ author: user._id }, { authorName: ANONYMOUS_LABEL }),
     Suggestion.updateMany({ author: user._id }, { authorName: ANONYMOUS_LABEL }),
   ]);
 
-  // Dados estritamente privados não têm razão para sobreviver: notificações só
-  // são vistas pela própria conta, e o apoio a sugestões não deve continuar
-  // contando para quem não existe mais.
   await Promise.all([
     Notification.deleteMany({ recipient: user._id }),
     TopicFollow.deleteMany({ user: user._id }),
@@ -746,7 +758,6 @@ router.post("/users/:id/excluir", asyncHandler(async (req, res) => {
     Suggestion.updateMany({ "votes.user": user._id }, { $pull: { votes: { user: user._id } } }),
   ]);
 
-  // Por fim, remove os dados de identificação e acesso: nome, e-mail e senha.
   await User.findByIdAndDelete(user._id);
   invalidateUserCache(user._id);
   await logModeration(req, "users", `excluiu a conta do usuário ${user.name}`);

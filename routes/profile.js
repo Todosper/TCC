@@ -12,13 +12,11 @@ const { asString } = require("../helpers/query");
 const NAME_MIN = 2;
 const NAME_MAX = 100;
 const PASSWORD_MIN = 8;
-// O bcrypt só considera os primeiros 72 bytes da senha.
 const PASSWORD_MAX_BYTES = 72;
 const ACTIVITY_LIMIT = 20;
 
 const TABS = ["info", "pw", "activity"];
 
-// Tópicos e sugestões do próprio usuário (aba "Minha atividade").
 async function loadActivity(userId) {
   const [topics, suggestions] = await Promise.all([
     Topic.find({ author: userId })
@@ -29,7 +27,7 @@ async function loadActivity(userId) {
     Suggestion.find({ author: userId })
       .sort({ createdAt: -1 })
       .limit(ACTIVITY_LIMIT)
-      .select("title moderationStatus status statusReason rejectionReason isAnonymous createdAt")
+      .select("title moderationStatus status statusReason rejectionReason isAnonymous createdAt goalReachedAt officialResponse.text")
       .lean(),
   ]);
 
@@ -47,7 +45,6 @@ async function loadActivity(userId) {
   };
 }
 
-// Resultado da troca de e-mail pelo Google (vem na URL, ver routes/auth.js).
 const EMAIL_CHANGE_CODES = ["ok", "igual", "em-uso", "cancelado", "erro", "indisponivel"];
 
 async function renderProfile(res, user, { tab = "info", errors = {}, form = null, saved = false, pwSaved = false, emailChange = "", status = 200 } = {}) {
@@ -84,8 +81,6 @@ router.post("/profile/info", requireAuth, asyncHandler(async (req, res) => {
   if (name.length < NAME_MIN) errors.name = "Informe seu nome completo.";
   else if (name.length > NAME_MAX) errors.name = `O nome deve ter no máximo ${NAME_MAX} caracteres.`;
 
-  // O e-mail não muda por este formulário: a troca é feita com o Google, que
-  // confirma que a pessoa é dona do novo e-mail (ver routes/auth.js).
   if (Object.keys(errors).length > 0) {
     return renderProfile(res, user, { tab: "info", errors, form, status: 400 });
   }
@@ -94,8 +89,6 @@ router.post("/profile/info", requireAuth, asyncHandler(async (req, res) => {
   user.name = name;
   await user.save();
 
-  // O nome é copiado para tópicos, comentários e sugestões no momento em que
-  // são criados; ao trocá-lo, as cópias antigas são atualizadas.
   if (nameChanged) {
     await Promise.all([
       Topic.updateMany({ author: user._id }, { $set: { authorName: name } }),
@@ -124,8 +117,6 @@ router.post("/profile/senha", requireAuth, asyncHandler(async (req, res) => {
   if (Buffer.byteLength(next) > PASSWORD_MAX_BYTES) return fail({ next: "A nova senha é longa demais (máximo de 72 caracteres)." });
   if (next !== confirm) return fail({ confirm: "As senhas não coincidem." });
 
-  // Conta vinculada ao Firebase: a senha atual é conferida lá, que é a fonte da
-  // verdade. Conta antiga: bcrypt.
   const useFirebase = !!user.firebaseUid && firebase.isConfigured();
   let fbSession = null;
   let match;
@@ -150,7 +141,6 @@ router.post("/profile/senha", requireAuth, asyncHandler(async (req, res) => {
   user.passwordChangedAt = now;
   await user.save();
 
-  // As outras sessões abertas dessa conta deixam de valer; esta continua.
   invalidateUserCache(user._id);
   req.session.authAt = now.getTime();
 

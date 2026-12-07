@@ -1,0 +1,45 @@
+<article class="suggestion-card" id="sug-<%= s._id %>">
+  <div class="suggestion-card-head">
+    <h2><a href="/sugestoes/<%= s._id %>"><%= s.title %></a></h2>
+    <span class="suggestion-status <%= s.status %>"><%= suggestionStatus[s.status] || suggestionStatus.not_implemented %></span>
+  </div>
+  <%- include('suggestion-badges', { s: s }) %>
+  <p class="suggestion-description suggestion-description-clamp"><%= s.description %></p>
+  <% if (s.hasResponse) { %>
+    <div class="official-response official-response-compact">
+      <strong><%- icon('shield', 14) %> Resposta da direção<% if (s.officialResponse.department) { %> · <%= s.officialResponse.department %><% } %></strong>
+      <p><%= s.officialResponse.text.length > 240 ? s.officialResponse.text.slice(0, 240).trim() + '…' : s.officialResponse.text %></p>
+      <% if (s.status === 'planned' && s.expectedDate) { %><p class="official-response-date"><%- icon('calendar', 12) %> Previsão: <%= fmtDate(s.expectedDate) %></p><% } %>
+      <a href="/sugestoes/<%= s._id %>">Ver resposta completa</a>
+    </div>
+  <% } else if (s.status === 'not_implemented' && s.statusReason) { %>
+    <p class="status-reason"><strong>Justificativa:</strong> <%= s.statusReason %></p>
+  <% } %>
+  <%- include('suggestion-support', { s: s }) %>
+  <div class="suggestion-actions">
+    <div class="suggestion-meta">
+      <span><%- icon('user', 13) %> <%= s.isAnonymous ? 'Anônimo' : s.authorName %></span>
+      <span><%- icon('calendar', 13) %> <%= fmtDate(s.publishedAt || s.createdAt) %></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="support-count" data-support-total><%= s.supportCount %> <%= plural(s.supportCount, 'apoio', 'apoios') %></span>
+      <% if (loggedIn) { %>
+        <form method="POST" action="/sugestoes/<%= s._id %>/apoio" data-support-form>
+          <%- include('csrf-field') %>
+          <% if (page > 1) { %><input type="hidden" name="page" value="<%= page %>"><% } %>
+          <% if (sort !== 'recent') { %><input type="hidden" name="sort" value="<%= sort %>"><% } %>
+          <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+          <% if (category) { %><input type="hidden" name="category" value="<%= category %>"><% } %>
+          <% if (q) { %><input type="hidden" name="q" value="<%= q %>"><% } %>
+          <button class="support-button <%= s.hasSupported ? 'supported' : '' %>" type="submit" aria-pressed="<%= s.hasSupported ? 'true' : 'false' %>"
+            title="<%= s.hasSupported ? 'Remover apoio' : 'Apoiar sugestão' %>" aria-label="Apoiar a sugestão “<%= s.title %>”">
+            <%- icon('thumbsUp', 15) %><span data-support-label><%= s.hasSupported ? 'Apoiando' : 'Apoiar' %></span>
+          </button>
+          <span class="sr-only" role="status" data-support-live></span>
+        </form>
+      <% } else { %>
+        <a href="/login?next=%2Fsugestoes%2F<%= s._id %>" class="support-login-hint">Entre para apoiar</a>
+      <% } %>
+    </div>
+  </div>
+</article>

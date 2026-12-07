@@ -1,0 +1,93 @@
+<%
+  var s = suggestion;
+  var timelineText = {
+    created: 'Sugestão enviada',
+    published: 'Publicada após aprovação da administração',
+    goal: 'Meta de ' + suggestionGoal + ' apoios atingida',
+    response: 'A direção publicou uma resposta'
+  };
+%>
+<div class="container-md page-pad">
+  <nav class="breadcrumb" aria-label="Você está em">
+    <a href="/sugestoes"><%- icon('arrowLeft', 16) %>Sugestões</a>
+    <%- icon('chevronRight', 12, 'chevron') %>
+    <span class="current" aria-current="page"><%= s.title %></span>
+  </nav>
+
+  <article class="suggestion-card suggestion-detail" id="sug-<%= s._id %>">
+    <div class="suggestion-card-head">
+      <h1><%= s.title %></h1>
+      <span class="suggestion-status <%= s.status %>"><%= suggestionStatus[s.status] || suggestionStatus.not_implemented %></span>
+    </div>
+    <%- include('partials/suggestion-badges', { s: s }) %>
+    <% if (sourceTopic) { %>
+      <p class="suggestion-origin"><%- icon('messageSquare', 13) %> Originada na discussão do Fórum: <a href="/forum/topico/<%= s.sourceTopic %>"><%= sourceTopic.title %></a></p>
+    <% } %>
+    <p class="suggestion-description"><%= s.description %></p>
+
+    <% if (s.hasResponse) { %>
+      <section class="official-response" aria-labelledby="official-response-title">
+        <h2 id="official-response-title"><%- icon('shield', 16) %> Resposta da direção</h2>
+        <p class="official-response-text"><%= s.officialResponse.text %></p>
+        <p class="official-response-meta">
+          <% if (s.officialResponse.department) { %><span><%= s.officialResponse.department %></span><% } %>
+          <% if (s.officialResponse.respondedAt) { %><span><%- icon('calendar', 12) %> <%= fmtDate(s.officialResponse.respondedAt) %></span><% } %>
+          <% if (s.status === 'planned' && s.expectedDate) { %><span><%- icon('clock', 12) %> Previsão: <%= fmtDate(s.expectedDate) %></span><% } %>
+        </p>
+      </section>
+    <% } else if (s.status === 'not_implemented' && s.statusReason) { %>
+      <p class="status-reason"><strong>Justificativa:</strong> <%= s.statusReason %></p>
+    <% } %>
+
+    <%- include('partials/suggestion-support', { s: s }) %>
+
+    <div class="suggestion-actions">
+      <div class="suggestion-meta">
+        <span><%- icon('user', 13) %> <%= s.isAnonymous ? 'Anônimo' : s.authorName %></span>
+        <span><%- icon('calendar', 13) %> <%= fmtDate(s.publishedAt || s.createdAt) %></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="support-count" data-support-total><%= s.supportCount %> <%= plural(s.supportCount, 'apoio', 'apoios') %></span>
+        <% if (loggedIn) { %>
+          <form method="POST" action="/sugestoes/<%= s._id %>/apoio" data-support-form>
+            <%- include('partials/csrf-field') %>
+            <input type="hidden" name="back" value="detail">
+            <button class="support-button <%= s.hasSupported ? 'supported' : '' %>" type="submit" aria-pressed="<%= s.hasSupported ? 'true' : 'false' %>"
+              title="<%= s.hasSupported ? 'Remover apoio' : 'Apoiar sugestão' %>" aria-label="Apoiar a sugestão “<%= s.title %>”">
+              <%- icon('thumbsUp', 15) %><span data-support-label><%= s.hasSupported ? 'Apoiando' : 'Apoiar' %></span>
+            </button>
+            <span class="sr-only" role="status" data-support-live></span>
+          </form>
+        <% } else { %>
+          <a href="/login?next=%2Fsugestoes%2F<%= s._id %>" class="support-login-hint">Entre para apoiar</a>
+        <% } %>
+      </div>
+    </div>
+  </article>
+
+  <div class="card card-pad-lg share-box">
+    <h2 class="profile-section-title">Compartilhar esta sugestão</h2>
+    <p class="field-hint">Envie o link para colegas apoiarem a ideia.</p>
+    <div class="share-row">
+      <label for="share-link" class="sr-only">Link da sugestão</label>
+      <input class="input" id="share-link" type="text" readonly value="/sugestoes/<%= s._id %>" data-share-path="/sugestoes/<%= s._id %>">
+      <button type="button" class="btn btn-secondary" data-copy-link="share-link"><%- icon('send', 16) %>Copiar link</button>
+    </div>
+    <p class="sr-only" role="status" data-copy-status></p>
+  </div>
+
+  <div class="card card-pad-lg timeline-box">
+    <h2 class="profile-section-title">Andamento</h2>
+    <ol class="timeline">
+      <% timeline.forEach(function (h) { %>
+        <li class="timeline-item timeline-<%= h.type %>">
+          <span class="timeline-dot" aria-hidden="true"></span>
+          <div>
+            <strong><%= h.type === 'status' ? 'Status alterado para ' + ((suggestionStatus[h.status] || '').replace(/^\S+\s/, '')) : timelineText[h.type] %></strong>
+            <span class="timeline-date"><%= fmtDate(h.at) %></span>
+          </div>
+        </li>
+      <% }) %>
+    </ol>
+  </div>
+</div>

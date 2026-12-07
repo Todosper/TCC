@@ -1,0 +1,13 @@
+<% if (s.awaiting) { %>
+  <p class="goal-note <%= s.overdue ? 'overdue' : '' %>" data-support-progress>
+    <%- icon('clock', 14) %>
+    <span>Meta de apoios atingida. A direção se comprometeu a responder até <strong><%= fmtDate(s.deadline) %></strong><%= s.overdue ? ' — prazo vencido' : '' %>.</span>
+  </p>
+<% } else if (!s.hasResponse) { %>
+  <div class="goal-progress" data-support-progress data-goal="<%= s.goal %>">
+    <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="<%= s.goal %>" aria-valuenow="<%= Math.min(s.supportCount, s.goal) %>" aria-label="Apoios até a meta de <%= s.goal %>">
+      <span data-goal-fill style="width:<%= s.goalPercent %>%"></span>
+    </div>
+    <span class="goal-text" data-goal-text><%= Math.min(s.supportCount, s.goal) %> de <%= s.goal %> apoios para a direção se comprometer a responder</span>
+  </div>
+<% } %>

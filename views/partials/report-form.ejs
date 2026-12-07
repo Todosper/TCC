@@ -1,7 +1,3 @@
-<%#
-  Formulário de denúncia (escondido até o botão "Denunciar" ser acionado).
-  Recebe: formId, label e, opcionalmente, commentId (quando a denúncia é sobre um comentário).
-%>
 <form id="<%= formId %>" method="POST" action="/forum/topico/<%= topic._id %>/denunciar" class="report-form" hidden>
   <%- include('csrf-field') %>
   <% if (typeof commentId !== 'undefined' && commentId) { %><input type="hidden" name="commentId" value="<%= commentId %>"><% } %>

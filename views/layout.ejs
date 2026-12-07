@@ -7,8 +7,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= typeof title !== 'undefined' ? title : 'Início' %> — Fórum / FAQ IFSul Bagé</title>
   <script>
-    // Tema e preferências de acessibilidade são aplicados antes da primeira
-    // renderização, para a página não "piscar" em outro visual.
     (function () {
       var d = document.documentElement;
       function get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -19,19 +17,15 @@
       if (size >= 80 && size <= 150 && size !== 100) d.style.fontSize = size + "%";
       if (get("a11y-contrast") === "1") d.classList.add("a11y-contrast");
       if (get("a11y-links") === "1") d.classList.add("a11y-links");
-      // Libras: desativado por padrão; só aparece se a pessoa ativou no painel ("1").
       if (get("a11y-libras-visible") !== "1") d.classList.add("a11y-libras-hidden");
     })();
   </script>
   <meta name="csrf-token" content="<%= csrfToken %>">
-  <%# As fontes carregam sem bloquear a primeira renderização (media="print" + onload);
-      com display=swap o texto aparece na fonte padrão e troca quando a fonte chega. %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap"></noscript>
   <% if (typeof cssBundleVersion !== 'undefined' && cssBundleVersion) { %>
-  <%# Produção: os 9 arquivos abaixo, juntados e minificados (ver helpers/cssBundle.js). %>
   <link rel="stylesheet" href="/css/app.css?v=<%= cssBundleVersion %>">
   <% } else { %>
   <link rel="stylesheet" href="/css/main.css?v=<%= v %>">
@@ -57,13 +51,8 @@
   <script src="/js/main.js?v=<%= v %>"></script>
   <script src="/js/accessibility.js?v=<%= v %>"></script>
   <script>
-    // VLibras (tradutor de Libras do governo federal). O script só é baixado
-    // depois que a página terminou de carregar, para que o site não dependa do
-    // servidor do VLibras para responder. O botão de Libras começa desativado:
-    // enquanto a pessoa não o ativar no painel de acessibilidade, o script nem é
-    // baixado (accessibility.js chama loadVLibras ao ativar).
     (function () {
-      var state = null; // "loading" | "ready"
+      var state = null;
       function fail() {
         state = null;
         document.dispatchEvent(new CustomEvent("vlibras:error"));

@@ -22,10 +22,11 @@ const { wantsJson } = require("../helpers/http");
 const { moderateFields } = require("../helpers/moderation");
 const { deleteTopicCascade, deleteCommentCascade } = require("../helpers/forumCleanup");
 const { contentLimiter } = require("../middleware/rateLimit");
+const { SUPPORT_GOAL, STATUS_LABEL, awaitingQuery, decorate, markGoalIfReached } = require("../helpers/suggestions");
 
-const PAGE_SIZE = 20; // tópicos por página no fórum
-const FAQ_PAGE_SIZE = 10; // perguntas por página no FAQ
-const SUGGESTIONS_PAGE_SIZE = 10; // sugestões por página
+const PAGE_SIZE = 20;
+const FAQ_PAGE_SIZE = 10;
+const SUGGESTIONS_PAGE_SIZE = 10;
 
 const FORUM_STATUS_FILTERS = ["unanswered", "solved"];
 
@@ -36,15 +37,12 @@ const REPLY_MAX = 3000;
 const SUGGESTION_TITLE_MAX = 120;
 const SUGGESTION_DESC_MAX = 3000;
 
-// Mesma regra do virtual `isRecent` do model Topic ("criado nas últimas 48h"),
-// para as listagens que usam .lean() (objetos simples, sem virtuals).
 const RECENT_MS = 1000 * 60 * 60 * 48;
 function isRecent(createdAt) {
   if (!createdAt) return true;
   return Date.now() - new Date(createdAt).getTime() < RECENT_MS;
 }
 
-// Conta as respostas de vários tópicos em uma única consulta agregada.
 async function getReplyCounts(topicIds) {
   if (topicIds.length === 0) return new Map();
   const rows = await Comment.aggregate([
@@ -54,7 +52,6 @@ async function getReplyCounts(topicIds) {
   return new Map(rows.map((r) => [r._id.toString(), r.count]));
 }
 
-// Etapas que mantêm só os tópicos sem nenhuma resposta.
 const WITHOUT_REPLIES_STAGES = [
   {
     $lookup: {
@@ -87,18 +84,42 @@ function findTopicsWithoutReplies(filter, sortSpec, skip, limit) {
   ]);
 }
 
-// Campos que as listagens exibem. Deixar de fora `content` (até 5000
-// caracteres por tópico) e `tags` reduz o volume lido do banco.
 const TOPIC_LIST_FIELDS = "title category authorName locked createdAt views solvedComment";
 
 const notFound = (res) => res.status(404).render("404", { title: "Não encontrado" });
 
-// ─── HOME ───────────────────────────────────────────────────────────────────
+const SHOWCASE_SIZE = 3;
+
+async function loadSuggestionShowcase() {
+  const fields = {
+    title: 1, status: 1, category: 1, description: 1, officialResponse: 1,
+    supportCount: { $size: { $ifNull: ["$votes", []] } },
+  };
+  const [implementedCount, plannedCount, implemented] = await Promise.all([
+    Suggestion.countDocuments({ moderationStatus: "approved", status: "implemented" }),
+    Suggestion.countDocuments({ moderationStatus: "approved", status: "planned" }),
+    Suggestion.aggregate([
+      { $match: { moderationStatus: "approved", status: "implemented" } },
+      { $sort: { statusUpdatedAt: -1, publishedAt: -1, _id: -1 } },
+      { $limit: SHOWCASE_SIZE },
+      { $project: fields },
+    ]),
+  ]);
+  let items = implemented;
+  let kind = "implemented";
+  if (items.length === 0) {
+    kind = "supported";
+    items = await Suggestion.aggregate([
+      { $match: { moderationStatus: "approved" } },
+      { $addFields: { supportCount: { $size: { $ifNull: ["$votes", []] } } } },
+      { $sort: { supportCount: -1, publishedAt: -1, _id: -1 } },
+      { $limit: SHOWCASE_SIZE },
+      { $project: fields },
+    ]);
+  }
+  return { kind, items, implementedCount, plannedCount };
+}
 router.get("/", asyncHandler(async (req, res) => {
-  // As consultas da home são independentes e rodam em paralelo. Os totais usam
-  // estimatedDocumentCount (lê só os metadados da coleção). A contagem de
-  // respostas dos tópicos recentes depende da lista de tópicos, então é
-  // encadeada a ela, mas também em paralelo com o resto.
   const recentTopicsPromise = Topic.find()
     .sort({ createdAt: -1 })
     .limit(4)
@@ -113,27 +134,28 @@ router.get("/", asyncHandler(async (req, res) => {
       }));
     });
 
-  const [recentTopics, faqs, userCount, topicCount, commentCount, faqCount] = await Promise.all([
+  const showcasePromise = loadSuggestionShowcase();
+
+  const [recentTopics, faqs, userCount, topicCount, commentCount, faqCount, showcase] = await Promise.all([
     recentTopicsPromise,
-    // A home só mostra o texto da pergunta, sem precisar da categoria.
     Faq.find().sort({ createdAt: 1, _id: 1 }).select("question").limit(4).lean(),
     User.estimatedDocumentCount(),
     Topic.estimatedDocumentCount(),
     Comment.estimatedDocumentCount(),
     Faq.estimatedDocumentCount(),
+    showcasePromise,
   ]);
 
   res.render("home", {
     title: "Início",
+    showcase,
     recentTopics,
     faqs,
     stats: { userCount, topicCount, commentCount, faqCount },
   });
 }));
 
-// ─── FORUM (lista) ──────────────────────────────────────────────────────────
 router.get("/forum", asyncHandler(async (req, res) => {
-  // Parâmetros sempre como texto (ver helpers/query.js).
   const q = asString(req.query.q).trim();
   const cat = asString(req.query.cat);
   const sort = asString(req.query.sort);
@@ -145,8 +167,6 @@ router.get("/forum", asyncHandler(async (req, res) => {
   if (statusFilter === "solved") filter.solvedComment = { $ne: null };
   if (q) filter.$or = [{ title: buildSearchRegex(q) }, { content: buildSearchRegex(q) }];
 
-  // "Populares" desempata por data: só por `views` há muitos empates (todo
-  // tópico novo tem 0) e a paginação poderia repetir ou pular tópicos.
   const sortSpec = sort === "popular" ? { views: -1, createdAt: -1 } : { createdAt: -1 };
 
   const { items: topicsRaw, totalPages, page: safePage } = await paginate({
@@ -168,7 +188,6 @@ router.get("/forum", asyncHandler(async (req, res) => {
     replyCount: replyCountMap.get(t._id.toString()) || 0,
   }));
 
-  // Query string dos links de paginação, para preservar os filtros ativos.
   const baseQueryParts = [];
   if (cat) baseQueryParts.push(`cat=${encodeURIComponent(cat)}`);
   if (q) baseQueryParts.push(`q=${encodeURIComponent(q)}`);
@@ -192,12 +211,10 @@ router.get("/forum", asyncHandler(async (req, res) => {
   });
 }));
 
-// ─── CREATE TOPIC ───────────────────────────────────────────────────────────
 router.get("/forum/novo", requireAuth, (req, res) => {
   res.render("create-topic", { title: "Criar Novo Tópico", categories: CATEGORIES, errors: {}, form: {} });
 });
 
-// Valida título, categoria e descrição de um tópico.
 function validateTopicFields({ title, category, body }) {
   const errors = {};
 
@@ -267,13 +284,10 @@ router.post("/forum/novo", requireAuth, contentLimiter, asyncHandler(async (req,
   }
 }));
 
-// ─── TÓPICOS PARECIDOS ──────────────────────────────────────────────────────
-// Devolve até 3 tópicos ou perguntas do FAQ com palavras em comum com o título digitado.
 const SIMILAR_MAX_RESULTS = 3;
 const SIMILAR_MAX_WORDS = 8;
 const SIMILAR_CANDIDATES = 60;
 
-// Conta quantas das palavras buscadas aparecem no texto (aceita plural).
 function sharedWordCount(words, text) {
   const textWords = significantWords(text);
   return words.filter((w) => textWords.some((t) => t.startsWith(w) || w.startsWith(t))).length;
@@ -303,14 +317,11 @@ router.get("/forum/similares", asyncHandler(async (req, res) => {
   res.json({ results: candidates.map(({ type, title, url }) => ({ type, title, url })) });
 }));
 
-// ─── TOPIC DETAIL ───────────────────────────────────────────────────────────
 const BOT_USER_AGENT = /bot|crawl|spider|slurp|preview|facebookexternalhit/i;
 const VIEWED_COOKIE = "tv";
 const VIEWED_COOKIE_MAX_IDS = 30;
 const VIEWED_COOKIE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
-// Mostra o cargo ATUAL de cada autor (e não o que estava salvo no momento do
-// comentário). Se a conta não existe mais, mantém o cargo salvo.
 async function withCurrentRoles(comments) {
   const ids = [...new Set(comments.map((c) => String(c.author)))];
   if (ids.length === 0) return comments;
@@ -333,9 +344,6 @@ const TOPIC_NOTICES = {
   unfollowed: "Você deixou de seguir este tópico.",
 };
 
-// Monta a página do tópico. `commentsPage` (resultado de loadCommentsPage) pode
-// vir já carregado (rota GET); sem ele, mostra a última página de respostas,
-// onde fica o formulário de resposta.
 async function renderTopicPage(req, res, topic, { commentsPage, replyError = null, replyText = "", actionError = null, status = 200 } = {}) {
   const me = req.session.user;
   const [loaded, followRow] = await Promise.all([
@@ -366,15 +374,12 @@ async function renderTopicPage(req, res, topic, { commentsPage, replyError = nul
 router.get("/forum/topico/:id", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
 
-  // O tópico e a página de respostas não dependem um do outro: buscados em paralelo.
   const [topic, commentsPage] = await Promise.all([
     Topic.findById(req.params.id).lean(),
     loadCommentsPage(req.params.id, req.query.page),
   ]);
   if (!topic) return notFound(res);
 
-  // Conta uma visualização por navegador a cada 12 horas. Não conta o próprio
-  // autor nem robôs. A lista de tópicos já vistos fica em um cookie curto.
   const me = req.session.user;
   const isOwner = me && String(topic.author) === String(me.id);
   const seen = asString(req.cookies && req.cookies[VIEWED_COOKIE]).split(",").filter(isObjectIdString);
@@ -444,8 +449,6 @@ router.post("/forum/topico/:id/responder", requireAuth, contentLimiter, asyncHan
   });
 
   if (String(topic.author) !== String(req.session.user.id)) {
-    // Sem await: createNotification trata os próprios erros e quem respondeu
-    // não depende dela para ver a página.
     createNotification(
       topic.author,
       "forum_reply",
@@ -453,15 +456,11 @@ router.post("/forum/topico/:id/responder", requireAuth, contentLimiter, asyncHan
       `/forum/topico/${topic._id}`
     );
   }
-  // Quem segue o tópico também é avisado (também sem await).
   notifyTopicFollowers(topic, req.session.user.id, req.session.user.name);
 
   res.redirect(await commentUrl(comment, "submitted=1"));
 }));
 
-// ─── Resposta que resolveu a dúvida ─────────────────────────────────────────
-// O autor do tópico (ou a moderação) marca uma resposta como solução; marcar de
-// novo a mesma resposta desfaz a marcação.
 router.post("/forum/topico/:id/solucao", requireAuth, asyncHandler(async (req, res) => {
   const commentId = asString(req.body.commentId);
   if (!isObjectIdString(req.params.id) || !isObjectIdString(commentId)) return notFound(res);
@@ -493,10 +492,6 @@ router.post("/forum/topico/:id/solucao", requireAuth, asyncHandler(async (req, r
   res.redirect(await commentUrl(comment));
 }));
 
-// ─── Seguir / deixar de seguir um tópico ────────────────────────────────────
-// Quem segue recebe uma notificação a cada nova resposta. O autor do tópico já é
-// avisado sempre, então não precisa seguir o próprio tópico. Chamar de novo
-// desfaz o "seguir".
 router.post("/forum/topico/:id/seguir", requireAuth, asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
   const topic = await Topic.findById(req.params.id).select("author").lean();
@@ -515,14 +510,11 @@ router.post("/forum/topico/:id/seguir", requireAuth, asyncHandler(async (req, re
   try {
     await TopicFollow.updateOne(key, { $setOnInsert: key }, { upsert: true });
   } catch (err) {
-    // 11000 = dois cliques simultâneos: o outro já registrou, resultado igual.
     if (!err || err.code !== 11000) throw err;
   }
   goBack("followed");
 }));
 
-// ─── Editar o próprio conteúdo ──────────────────────────────────────────────
-// Só o autor edita, e não em tópico encerrado. O texto editado passa de novo pela moderação.
 const EDIT_BLOCKED_MESSAGE = "O texto contém termos que não são permitidos no fórum. Revise e tente novamente.";
 const EDIT_LOCKED_VIEW = {
   title: "Tópico encerrado",
@@ -530,7 +522,6 @@ const EDIT_LOCKED_VIEW = {
   message: "Este tópico foi encerrado pela moderação e não aceita mais alterações.",
 };
 
-// Devolve o tópico se o pedido for do autor; senão responde 404/403 e devolve null.
 async function findEditableTopic(req, res) {
   if (!isObjectIdString(req.params.id)) { notFound(res); return null; }
   const topic = await Topic.findById(req.params.id).lean();
@@ -543,7 +534,6 @@ async function findEditableTopic(req, res) {
   return topic;
 }
 
-// Igual ao anterior, para uma resposta (devolve também o tópico).
 async function findEditableComment(req, res) {
   if (!isObjectIdString(req.params.id)) { notFound(res); return null; }
   const comment = await Comment.findById(req.params.id).lean();
@@ -639,7 +629,6 @@ router.post("/forum/comentario/:id/editar", requireAuth, contentLimiter, asyncHa
   res.redirect(changed ? await commentUrl(comment, "edited=1") : backUrl);
 }));
 
-// ─── Excluir o próprio conteúdo ─────────────────────────────────────────────
 router.post("/forum/comentario/:id/excluir", requireAuth, asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
   const comment = await Comment.findById(req.params.id).lean();
@@ -652,8 +641,6 @@ router.post("/forum/comentario/:id/excluir", requireAuth, asyncHandler(async (re
   res.redirect(`/forum/topico/${comment.topic}?removed=1`);
 }));
 
-// O autor só pode excluir o tópico enquanto ninguém mais respondeu; depois
-// disso, a remoção passa pela moderação para não apagar a conversa dos outros.
 router.post("/forum/topico/:id/excluir", requireAuth, asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
   const topic = await Topic.findById(req.params.id).lean();
@@ -674,9 +661,6 @@ router.post("/forum/topico/:id/excluir", requireAuth, asyncHandler(async (req, r
   res.redirect("/forum?removido=1");
 }));
 
-// ─── DENÚNCIAS (fórum) ──────────────────────────────────────────────────────
-// Permite a qualquer usuário autenticado sinalizar um tópico ou um comentário
-// específico para revisão da moderação.
 const REPORT_REASONS = ["spam", "offensive", "personal_info", "off_topic", "other"];
 
 router.post("/forum/topico/:id/denunciar", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
@@ -698,8 +682,6 @@ router.post("/forum/topico/:id/denunciar", requireAuth, contentLimiter, asyncHan
     if (!comment) return res.redirect(back);
   }
 
-  // A mesma pessoa não precisa denunciar duas vezes o mesmo conteúdo: ele já
-  // está na fila da moderação desde a primeira denúncia.
   const alreadyReported = await Report.findOne({
     reporter: req.session.user.id,
     topic: topic._id,
@@ -716,8 +698,6 @@ router.post("/forum/topico/:id/denunciar", requireAuth, contentLimiter, asyncHan
         details: details.trim().slice(0, 500),
       });
     } catch (err) {
-      // 11000 = o índice único barrou uma denúncia repetida (cliques
-      // simultâneos): o conteúdo já está na fila, então tratamos como sucesso.
       if (err && err.code !== 11000) throw err;
     }
   }
@@ -725,10 +705,8 @@ router.post("/forum/topico/:id/denunciar", requireAuth, contentLimiter, asyncHan
   res.redirect(comment ? await commentUrl(comment, "reported=1") : `${back}?reported=1`);
 }));
 
-// ─── FAQ ────────────────────────────────────────────────────────────────────
 router.get("/faq", asyncHandler(async (req, res) => {
   const q = asString(req.query.q).trim();
-  // Um id de categoria inválido (ex.: /faq?cat=abc) é simplesmente ignorado.
   const cat = isObjectIdString(req.query.cat) ? req.query.cat : "";
 
   const filter = {};
@@ -737,9 +715,6 @@ router.get("/faq", asyncHandler(async (req, res) => {
     filter.$or = [{ question: buildSearchRegex(q) }, { answer: buildSearchRegex(q) }];
   }
 
-  // As três consultas são independentes e rodam em paralelo. A contagem por
-  // categoria é feita pelo próprio banco (agregação) e considera todas as
-  // perguntas, não só as da página atual.
   const [categories, faqPage, countRows] = await Promise.all([
     FaqCategory.find().lean(),
     paginate({
@@ -751,10 +726,8 @@ router.get("/faq", asyncHandler(async (req, res) => {
     Faq.aggregate([{ $group: { _id: "$category", n: { $sum: 1 } } }]),
   ]);
 
-  // A lista só precisa saber se existe página própria, não do texto longo.
   const faqs = faqPage.items.map(({ details, ...faq }) => ({ ...faq, hasDetails: !!details }));
 
-  // Query string dos links de paginação, para preservar a categoria e a busca.
   const baseQueryParts = [];
   if (cat) baseQueryParts.push(`cat=${encodeURIComponent(cat)}`);
   if (q) baseQueryParts.push(`q=${encodeURIComponent(q)}`);
@@ -770,14 +743,11 @@ router.get("/faq", asyncHandler(async (req, res) => {
   });
 }));
 
-// Página própria de uma pergunta com resposta completa. Perguntas sem texto
-// longo continuam só no acordeão da lista.
 router.get("/faq/:id", asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
   const faq = await Faq.findById(req.params.id).populate("category", "name").lean();
   if (!faq) return notFound(res);
   if (!faq.details) {
-    // Volta para a lista, na página em que esta pergunta aparece.
     const before = await Faq.countDocuments({
       $or: [{ createdAt: { $lt: faq.createdAt } }, { createdAt: faq.createdAt, _id: { $lt: faq._id } }],
     });
@@ -788,38 +758,76 @@ router.get("/faq/:id", asyncHandler(async (req, res) => {
   res.render("faq-detail", { title: faq.question, faq });
 }));
 
-// ─── SUGESTÕES PARA O CAMPUS ───────────────────────────────────────────────
 const SUGGESTION_STATUSES = ["analysis", "planned", "implemented", "not_implemented"];
+const SUGGESTION_STATUS_FILTERS = [...SUGGESTION_STATUSES, "awaiting"];
+const SUGGESTION_SEARCH_MAX = 80;
+const SUGGESTION_ORIGIN_EXCERPT = 1500;
 
-// Lê a ordenação e o status da lista de sugestões (valor inválido vira o padrão).
 function parseSuggestionView(source) {
   const status = asString(source.status);
+  const category = asString(source.category);
   return {
     sort: asString(source.sort) === "supported" ? "supported" : "recent",
-    status: SUGGESTION_STATUSES.includes(status) ? status : "",
+    status: SUGGESTION_STATUS_FILTERS.includes(status) ? status : "",
+    category: CATEGORIES.some((c) => c.id === category) ? category : "",
+    q: asString(source.q).trim().slice(0, SUGGESTION_SEARCH_MAX),
   };
 }
 
-// Monta a query string com a ordenação e o status.
-function suggestionViewQuery({ sort, status }) {
+function suggestionViewQuery({ sort, status, category, q }) {
   const parts = [];
   if (sort !== "recent") parts.push(`sort=${sort}`);
   if (status) parts.push(`status=${status}`);
+  if (category) parts.push(`category=${category}`);
+  if (q) parts.push(`q=${encodeURIComponent(q)}`);
   return parts;
 }
 
+function suggestionMatch({ status, category, q }) {
+  const match = { moderationStatus: "approved" };
+  if (status === "awaiting") Object.assign(match, awaitingQuery());
+  else if (status) match.status = status;
+  if (category) match.category = category;
+  if (q) match.$or = [{ title: buildSearchRegex(q) }, { description: buildSearchRegex(q) }];
+  return match;
+}
+
+function suggestionProject(userObjectId, extra = {}) {
+  return {
+    $project: {
+      title: 1,
+      description: 1,
+      status: 1,
+      statusReason: 1,
+      category: 1,
+      sourceTopic: 1,
+      isAnonymous: 1,
+      authorName: 1,
+      publishedAt: 1,
+      createdAt: 1,
+      goalReachedAt: 1,
+      officialResponse: 1,
+      expectedDate: 1,
+      supportCount: { $size: { $ifNull: ["$votes", []] } },
+      hasSupported: userObjectId
+        ? { $in: [userObjectId, { $ifNull: ["$votes.user", []] }] }
+        : { $literal: false },
+      ...extra,
+    },
+  };
+}
+
+function currentUserObjectId(req) {
+  const id = req.session.user ? String(req.session.user.id) : null;
+  return isObjectIdString(id) ? new mongoose.Types.ObjectId(id) : null;
+}
+
 router.get("/sugestoes", asyncHandler(async (req, res) => {
-  const currentUserId = req.session.user ? String(req.session.user.id) : null;
-  const userObjectId = isObjectIdString(currentUserId) ? new mongoose.Types.ObjectId(currentUserId) : null;
+  const userObjectId = currentUserObjectId(req);
+  const view = parseSuggestionView(req.query);
+  const { sort, status, category, q } = view;
+  const match = suggestionMatch(view);
 
-  // O total de apoios e "este usuário já apoiou?" são calculados pelo banco, em
-  // vez de trazer a lista completa de votos de cada sugestão.
-  // (Em $project, `false` seria lido como "excluir o campo"; por isso $literal.)
-  const { sort, status } = parseSuggestionView(req.query);
-  const approved = { moderationStatus: "approved" };
-  if (status) approved.status = status;
-
-  // "Mais apoiadas" calcula o total de apoios antes de ordenar.
   const sortStages = sort === "supported"
     ? [
       { $addFields: { supportCount: { $size: { $ifNull: ["$votes", []] } } } },
@@ -827,51 +835,94 @@ router.get("/sugestoes", asyncHandler(async (req, res) => {
     ]
     : [{ $sort: { publishedAt: -1, createdAt: -1, _id: -1 } }];
 
-  const { items: suggestions, totalPages, page } = await paginate({
+  const { items, totalPages, page } = await paginate({
     page: req.query.page,
     pageSize: SUGGESTIONS_PAGE_SIZE,
-    count: () => Suggestion.countDocuments(approved),
+    count: () => Suggestion.countDocuments(match),
     find: (skip, limit) => Suggestion.aggregate([
-      { $match: approved },
+      { $match: match },
       ...sortStages,
       { $skip: skip },
       { $limit: limit },
-      {
-        $project: {
-          title: 1,
-          description: 1,
-          status: 1,
-          statusReason: 1,
-          isAnonymous: 1,
-          authorName: 1,
-          publishedAt: 1,
-          createdAt: 1,
-          supportCount: { $size: { $ifNull: ["$votes", []] } },
-          hasSupported: userObjectId
-            ? { $in: [userObjectId, { $ifNull: ["$votes.user", []] }] }
-            : { $literal: false },
-        },
-      },
+      suggestionProject(userObjectId),
     ]),
   });
 
+  const hasFilters = !!(status || category || q);
   res.render("suggestions", {
-    title: "Sugestões para o Campus", suggestions, submitted: req.query.enviada === "1",
-    sort, status,
-    page, totalPages, baseQuery: suggestionViewQuery({ sort, status }).join("&"), basePath: "/sugestoes",
+    title: "Sugestões para o Campus",
+    suggestions: items.map(decorateSuggestion),
+    submitted: req.query.enviada === "1",
+    sort, status, category, q, hasFilters, categories: CATEGORIES,
+    page, totalPages, baseQuery: suggestionViewQuery(view).join("&"), basePath: "/sugestoes",
   });
 }));
 
-router.get("/sugestoes/nova", requireAuth, (req, res) => {
-  res.render("create-suggestion", { title: "Enviar sugestão", errors: {}, form: {} });
-});
+const decorateSuggestion = (s) => decorate(s);
+
+router.get("/sugestoes/similares", asyncHandler(async (req, res) => {
+  const words = significantWords(asString(req.query.q)).slice(0, SIMILAR_MAX_WORDS);
+  if (words.length === 0) return res.json({ results: [] });
+
+  const rows = await Suggestion.aggregate([
+    { $match: { moderationStatus: "approved", $or: words.map((w) => ({ title: buildSearchRegex(w) })) } },
+    { $sort: { createdAt: -1 } },
+    { $limit: SIMILAR_CANDIDATES },
+    { $project: { title: 1, status: 1, supportCount: { $size: { $ifNull: ["$votes", []] } } } },
+  ]);
+
+  const minShared = Math.min(2, words.length);
+  const results = rows
+    .map((r) => ({ ...r, shared: sharedWordCount(words, r.title) }))
+    .filter((r) => r.shared >= minShared)
+    .sort((a, b) => b.shared - a.shared || b.supportCount - a.supportCount)
+    .slice(0, SIMILAR_MAX_RESULTS)
+    .map((r) => ({
+      title: r.title,
+      url: `/sugestoes/${r._id}`,
+      count: r.supportCount,
+      status: STATUS_LABEL[r.status] || "",
+    }));
+  res.json({ results });
+}));
+
+async function loadSourceTopic(req, id) {
+  if (!isObjectIdString(asString(id))) return null;
+  const topic = await Topic.findById(asString(id)).select("title content category author").lean();
+  if (!topic) return null;
+  const isAdmin = !!(req.res && req.res.locals.isAdmin);
+  if (String(topic.author) !== String(req.session.user.id) && !isAdmin) return null;
+  return topic;
+}
+
+const newSuggestionPage = (res, { errors = {}, form = {}, sourceTopic = null, status = 200 }) =>
+  res.status(status).render("create-suggestion", {
+    title: "Enviar sugestão", errors, form,
+    sourceTopic: sourceTopic ? { _id: sourceTopic._id, title: sourceTopic.title } : null,
+    categories: CATEGORIES,
+  });
+
+router.get("/sugestoes/nova", requireAuth, asyncHandler(async (req, res) => {
+  const sourceTopic = await loadSourceTopic(req, req.query.topico);
+  const form = {};
+  if (sourceTopic) {
+    const content = String(sourceTopic.content || "").trim();
+    const excerptText = content.length > SUGGESTION_ORIGIN_EXCERPT ? `${content.slice(0, SUGGESTION_ORIGIN_EXCERPT).trim()}…` : content;
+    form.title = sourceTopic.title.slice(0, SUGGESTION_TITLE_MAX);
+    form.description = `Esta sugestão nasceu de uma discussão no Fórum.\n\n${excerptText}`.slice(0, SUGGESTION_DESC_MAX);
+    form.category = sourceTopic.category;
+  }
+  newSuggestionPage(res, { form, sourceTopic });
+}));
 
 router.post("/sugestoes/nova", requireAuth, contentLimiter, asyncHandler(async (req, res) => {
   const title = asString(req.body.title).trim();
   const description = asString(req.body.description).trim();
   const identity = asString(req.body.identity);
-  const form = { title, description, identity };
+  const category = asString(req.body.category);
+  const form = { title, description, identity, category };
   const errors = {};
+  const sourceTopic = await loadSourceTopic(req, req.body.sourceTopic);
 
   if (!title) errors.title = "Título obrigatório.";
   else if (title.length < 10) errors.title = "O título deve ter ao menos 10 caracteres.";
@@ -881,19 +932,21 @@ router.post("/sugestoes/nova", requireAuth, contentLimiter, asyncHandler(async (
   else if (description.length < 30) errors.description = "A descrição deve ter ao menos 30 caracteres.";
   else if (description.length > SUGGESTION_DESC_MAX) errors.description = `A descrição pode ter no máximo ${SUGGESTION_DESC_MAX} caracteres.`;
 
+  if (!CATEGORIES.some((c) => c.id === category)) errors.category = "Escolha uma categoria.";
+
   if (identity !== "named" && identity !== "anonymous") errors.identity = "Selecione como deseja publicar.";
 
   if (Object.keys(errors).length) {
-    return res.status(400).render("create-suggestion", { title: "Enviar sugestão", errors, form });
+    return newSuggestionPage(res, { errors, form, sourceTopic, status: 400 });
   }
 
   try {
-    // Toda sugestão já espera a aprovação da administração; quando há termo
-    // proibido, os termos encontrados ficam registrados para o administrador.
     const moderated = moderateFields({ title, description });
     await Suggestion.create({
       title: moderated.values.title,
       description: moderated.values.description,
+      category,
+      sourceTopic: sourceTopic ? sourceTopic._id : null,
       author: req.session.user.id,
       authorName: req.session.user.name,
       isAnonymous: identity === "anonymous",
@@ -903,17 +956,37 @@ router.post("/sugestoes/nova", requireAuth, contentLimiter, asyncHandler(async (
     res.redirect("/sugestoes?enviada=1");
   } catch (err) {
     console.error(err);
-    res.status(500).render("create-suggestion", {
-      title: "Enviar sugestão",
+    newSuggestionPage(res, {
       errors: { general: "Não foi possível enviar sua sugestão. Tente novamente." },
-      form,
+      form, sourceTopic, status: 500,
     });
   }
 }));
 
-// Apoia ou remove o apoio. Responde JSON para a chamada fetch do site (o botão
-// é atualizado sem recarregar a página) e redireciona nos envios normais de
-// formulário, que continuam funcionando sem JavaScript.
+router.get("/sugestoes/:id", asyncHandler(async (req, res) => {
+  if (!isObjectIdString(req.params.id)) return notFound(res);
+  const [row] = await Suggestion.aggregate([
+    { $match: { _id: new mongoose.Types.ObjectId(req.params.id), moderationStatus: "approved" } },
+    suggestionProject(currentUserObjectId(req), { history: 1 }),
+  ]);
+  if (!row) return notFound(res);
+
+  const suggestion = decorateSuggestion(row);
+  const sourceTopic = suggestion.sourceTopic
+    ? await Topic.findById(suggestion.sourceTopic).select("title").lean()
+    : null;
+
+  const timeline = [
+    { type: "created", at: suggestion.createdAt },
+    ...(suggestion.history || []).map((h) => ({ ...h })),
+  ].sort((a, b) => new Date(a.at) - new Date(b.at));
+
+  res.render("suggestion", {
+    title: suggestion.title,
+    suggestion, sourceTopic, timeline, categories: CATEGORIES,
+  });
+}));
+
 router.post("/sugestoes/:id/apoio", requireAuth, asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return notFound(res);
 
@@ -921,9 +994,6 @@ router.post("/sugestoes/:id/apoio", requireAuth, asyncHandler(async (req, res) =
   const userId = new mongoose.Types.ObjectId(req.session.user.id);
   const base = { _id: id, moderationStatus: "approved" };
 
-  // O apoio é alternado com operações atômicas no banco: primeiro tenta remover
-  // o apoio existente; se não havia, adiciona (só se ainda não existir). Assim,
-  // dois apoios simultâneos não sobrescrevem um ao outro.
   let supported = false;
   const removed = await Suggestion.updateOne(
     { ...base, "votes.user": userId },
@@ -940,16 +1010,23 @@ router.post("/sugestoes/:id/apoio", requireAuth, asyncHandler(async (req, res) =
       return notFound(res);
     }
     supported = true;
+    await markGoalIfReached(id);
   }
 
   if (wantsJson(req)) {
     const [row] = await Suggestion.aggregate([
       { $match: { _id: id } },
-      { $project: { count: { $size: { $ifNull: ["$votes", []] } } } },
+      { $project: { count: { $size: { $ifNull: ["$votes", []] } }, goalReachedAt: 1, hasResponse: { $gt: [{ $strLenCP: { $ifNull: ["$officialResponse.text", ""] } }, 0] } } },
     ]);
-    return res.json({ supported, count: row ? row.count : 0 });
+    return res.json({
+      supported,
+      count: row ? row.count : 0,
+      goal: SUPPORT_GOAL,
+      goalReached: !!(row && row.goalReachedAt),
+      hasResponse: !!(row && row.hasResponse),
+    });
   }
-  // Volta para a página da lista em que o botão estava (campo oculto "page").
+  if (asString(req.body.back) === "detail") return res.redirect(`/sugestoes/${id}`);
   const page = parsePage(asString(req.body.page));
   const backParts = suggestionViewQuery(parseSuggestionView(req.body));
   if (page > 1) backParts.push(`page=${page}`);

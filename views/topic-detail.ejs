@@ -74,6 +74,9 @@
         <% if (isOwner && !topic.locked) { %>
           <a href="/forum/topico/<%= topic._id %>/editar" class="btn btn-outline btn-sm"><%- icon('edit', 14) %>Editar meu tópico</a>
         <% } %>
+        <% if (isOwner || isAdmin) { %>
+          <a href="/sugestoes/nova?topico=<%= topic._id %>" class="btn btn-outline btn-sm" title="Leve este assunto à direção como uma sugestão formal, com meta de apoios e resposta oficial"><%- icon('lightbulb', 14) %>Transformar em sugestão</a>
+        <% } %>
         <% if (isOwner) { %>
           <form method="POST" action="/forum/topico/<%= topic._id %>/excluir" class="inline-form"
             data-confirm="Excluir este tópico? Esta ação não pode ser desfeita.">

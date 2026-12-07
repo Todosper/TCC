@@ -1,7 +1,9 @@
 <%- include('../partials/admin-header') %>
 <%
   var suggestionTabs = [
-    { id: 'pending', label: 'Pendentes' }, { id: 'approved', label: 'Aprovadas' },
+    { id: 'pending', label: 'Pendentes' },
+    { id: 'awaiting', label: 'Aguardando resposta' + (awaitingCount ? ' (' + awaitingCount + ')' : '') },
+    { id: 'approved', label: 'Aprovadas' },
     { id: 'rejected', label: 'Rejeitadas' }, { id: 'all', label: 'Todas' }
   ];
 %>
@@ -13,10 +15,13 @@
     <% }) %>
   </nav>
 </div>
+<% if (overdueCount > 0) { %>
+  <div class="auth-error" role="status"><%- icon('clock', 16) %><%= overdueCount %> <%= plural(overdueCount, 'sugestão passou', 'sugestões passaram') %> do prazo de <%= responseDays %> dias para a resposta da direção.</div>
+<% } %>
 <div class="admin-table-wrap">
   <table class="admin-table">
     <thead>
-      <tr><th>Sugestão</th><th class="md-table-cell">Autor real</th><th class="sm-table-cell">Moderação</th><th class="sm-table-cell">Apoios</th><th class="right">Ações</th></tr>
+      <tr><th>Sugestão</th><th class="md-table-cell">Autor real</th><th class="sm-table-cell">Moderação</th><th class="sm-table-cell">Apoios</th><th class="md-table-cell">Resposta</th><th class="right">Ações</th></tr>
     </thead>
     <tbody>
       <% suggestions.forEach(function(s) { %>
@@ -34,6 +39,12 @@
             </span>
           </td>
           <td class="sm-table-cell"><%= s.supportCount %></td>
+          <td class="md-table-cell">
+            <% if (s.moderationStatus !== 'approved') { %>—
+            <% } else if (s.hasResponse) { %><span class="badge badge-emerald">Respondida</span>
+            <% } else if (s.awaiting) { %><span class="badge <%= s.overdue ? 'badge-red' : 'badge-amber' %>" title="Prazo: <%= fmtDate(s.deadline) %>"><%= s.overdue ? 'Atrasada · ' : 'Prazo ' %><%= fmtDate(s.deadline) %></span>
+            <% } else { %><span class="text-xs text-gray-500">Meta: <%= Math.min(s.supportCount, s.goal) %>/<%= s.goal %></span><% } %>
+          </td>
           <td class="right">
             <div class="table-actions">
               <a class="table-icon-btn edit" href="/admin/sugestoes/<%= s._id %>" title="Avaliar" aria-label="Avaliar a sugestão: <%= s.title %>"><%- icon('edit', 14) %></a>

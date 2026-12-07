@@ -1,8 +1,3 @@
-// ============================================================
-// Scripts gerais do site — sem dependências externas.
-// ============================================================
-
-// Ícones usados por main.js e accessibility.js (globais de propósito).
 var MOON_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 var SUN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
 var EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -12,7 +7,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
   var csrfMeta = document.querySelector('meta[name="csrf-token"]');
   var csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
 
-  // ── Menu mobile ──────────────────────────────────────────────────────
   var mobileToggle = document.getElementById("mobile-menu-toggle");
   var mobileMenu = document.getElementById("mobile-menu");
 
@@ -28,7 +22,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
       setMobileMenu(!mobileMenu.classList.contains("open"), false);
     });
     mobileMenu.addEventListener("click", function (e) {
-      // Fecha o menu ao escolher um link.
       if (e.target.closest("a")) setMobileMenu(false, false);
     });
     document.addEventListener("click", function (e) {
@@ -38,7 +31,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   }
 
-  // ── Dropdown de notificações ─────────────────────────────────────────
   var notifBtn = document.getElementById("notif-btn");
   var notifDropdown = document.getElementById("notif-dropdown");
   var notifList = document.getElementById("notif-list");
@@ -83,7 +75,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     return "Há " + diffD + " dias";
   }
 
-  // Só aceita links internos do próprio site.
   function safeLink(link) {
     return typeof link === "string" && link.charAt(0) === "/" && link.charAt(1) !== "/" ? link : "/";
   }
@@ -122,7 +113,7 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
         e.preventDefault();
         var href = a.getAttribute("href");
         postForm("/api/notifications/" + encodeURIComponent(n._id) + "/read")
-          .catch(function () { /* se falhar ao marcar como lida, segue para o link mesmo assim */ })
+          .catch(function () { })
           .then(function () { window.location.href = href; });
       });
       notifList.appendChild(a);
@@ -133,7 +124,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
   var notifLoadedAt = 0;
   function loadNotifications() {
     if (notifLoading) return;
-    // Reaberto logo em seguida: reaproveita a lista que já está na tela.
     if (notifLoadedAt && Date.now() - notifLoadedAt < 15000) return;
     notifLoading = true;
     if (!notifLoadedAt && notifList) {
@@ -166,7 +156,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
         setNotifOpen(false, false);
       }
     });
-    // Teclado: ao sair do bloco (Tab), a lista fecha para não cobrir a página.
     if (notifWrap) {
       notifWrap.addEventListener("focusout", function (e) {
         if (notifDropdown.classList.contains("open") && e.relatedTarget && !notifWrap.contains(e.relatedTarget)) {
@@ -190,14 +179,12 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     }
   }
 
-  // Esc fecha o que estiver aberto e devolve o foco ao botão que abriu.
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if (notifDropdown && notifDropdown.classList.contains("open")) setNotifOpen(false, true);
     if (mobileMenu && mobileMenu.classList.contains("open")) setMobileMenu(false, true);
   });
 
-  // ── Tema claro/escuro (botão da navbar) ──────────────────────────────
   var themeBtn = document.getElementById("theme-toggle");
   if (themeBtn) {
     var updateThemeIcon = function () {
@@ -208,13 +195,12 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     };
     themeBtn.addEventListener("click", function () {
       var isDark = document.documentElement.classList.toggle("dark");
-      try { localStorage.setItem("theme", isDark ? "dark" : "light"); } catch (e) { /* preferência vale só nesta página */ }
+      try { localStorage.setItem("theme", isDark ? "dark" : "light"); } catch (e) { }
       updateThemeIcon();
     });
     updateThemeIcon();
   }
 
-  // ── Mostrar/ocultar senha ────────────────────────────────────────────
   document.querySelectorAll("[data-toggle-password]").forEach(function (btn) {
     btn.setAttribute("aria-label", "Mostrar senha");
     btn.setAttribute("aria-pressed", "false");
@@ -229,7 +215,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   });
 
-  // ── Acordeão do FAQ ──────────────────────────────────────────────────
   function setFaqOpen(item, open) {
     var btn = item.querySelector(".faq-q-btn");
     item.classList.toggle("open", open);
@@ -243,7 +228,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     btn.addEventListener("click", function () { setFaqOpen(item, !item.classList.contains("open")); });
   });
 
-  // Link direto para uma pergunta (/faq#faq-<id>): abre e rola até ela.
   function openFaqFromHash() {
     if (!window.location.hash || window.location.hash.indexOf("#faq-") !== 0) return;
     var target = document.getElementById(window.location.hash.slice(1));
@@ -255,7 +239,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
   openFaqFromHash();
   window.addEventListener("hashchange", openFaqFromHash);
 
-  // ── Botões que mostram/escondem um bloco (ex.: formulário de denúncia) ─
   document.querySelectorAll("[data-toggle-target]").forEach(function (btn) {
     var target = document.getElementById(btn.getAttribute("data-toggle-target"));
     if (!target) return;
@@ -270,13 +253,11 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   });
 
-  // ── Confirmação antes de ações irreversíveis (data-confirm="mensagem") ─
   document.addEventListener("submit", function (e) {
     var message = e.target && e.target.getAttribute && e.target.getAttribute("data-confirm");
     if (message && !window.confirm(message)) e.preventDefault();
   });
 
-  // ── Contador de caracteres (data-char-count="idDoContador" data-max="N") ─
   document.querySelectorAll("[data-char-count]").forEach(function (el) {
     var counter = document.getElementById(el.getAttribute("data-char-count"));
     if (!counter) return;
@@ -290,7 +271,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     update();
   });
 
-  // ── Indicador de força de senha (cadastro) ───────────────────────────
   var pwField = document.getElementById("pwf");
   if (pwField) {
     var bars = document.querySelectorAll(".pw-strength-bar");
@@ -314,8 +294,6 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   }
 
-  // ── Apoiar sugestão sem recarregar a página ──────────────────────────
-  // Sem JavaScript, o formulário continua funcionando (envio normal).
   document.querySelectorAll("form[data-support-form]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -340,11 +318,25 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
           var card = form.closest(".suggestion-card");
           var total = card && card.querySelector("[data-support-total]");
           if (total) total.textContent = data.count + (data.count === 1 ? " apoio" : " apoios");
+          var progress = card && card.querySelector("[data-support-progress]");
+          if (progress && progress.classList.contains("goal-progress")) {
+            var goal = parseInt(progress.getAttribute("data-goal"), 10) || 1;
+            var shown = Math.min(data.count, goal);
+            var fill = progress.querySelector("[data-goal-fill]");
+            var bar = progress.querySelector("[role=progressbar]");
+            var text = progress.querySelector("[data-goal-text]");
+            if (fill) fill.style.width = Math.round((shown / goal) * 100) + "%";
+            if (bar) bar.setAttribute("aria-valuenow", String(shown));
+            if (text) {
+              text.textContent = data.goalReached
+                ? "Meta atingida! A direção foi avisada e se comprometeu a responder."
+                : shown + " de " + goal + " apoios para a direção se comprometer a responder";
+            }
+          }
           var live = form.querySelector("[data-support-live]");
           if (live) live.textContent = data.supported ? "Apoio registrado." : "Apoio removido.";
         })
         .catch(function () {
-          // Qualquer falha: cai no envio normal do formulário.
           form.removeAttribute("data-support-form");
           form.submit();
         })
@@ -352,7 +344,93 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     });
   });
 
-  // ── Tópicos parecidos ao digitar o título (novo tópico) ──────────────
+  var sugBox = document.getElementById("similar-suggestions");
+  var sugInput = document.getElementById("suggestion-title");
+  if (sugBox && sugInput && window.fetch) {
+    var sugList = document.getElementById("similar-suggestions-list");
+    var sugStatus = document.getElementById("similar-suggestions-status");
+    var sugTimer = null;
+    var sugController = null;
+    var sugLastQuery = "";
+
+    var renderSimilarSuggestions = function (results) {
+      sugList.textContent = "";
+      results.forEach(function (item) {
+        var li = document.createElement("li");
+        var a = document.createElement("a");
+        a.href = safeLink(item.url);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = item.title;
+        var meta = document.createElement("span");
+        meta.className = "similar-topics-tag";
+        meta.textContent = item.count + (item.count === 1 ? " apoio" : " apoios") + (item.status ? " · " + item.status : "");
+        li.appendChild(a);
+        li.appendChild(meta);
+        sugList.appendChild(li);
+      });
+      sugBox.hidden = results.length === 0;
+      if (sugStatus) {
+        sugStatus.textContent = results.length === 0 ? "" : results.length + (results.length === 1 ? " sugestão parecida encontrada." : " sugestões parecidas encontradas.");
+      }
+    };
+
+    var searchSimilarSuggestions = function () {
+      var q = sugInput.value.trim();
+      if (q === sugLastQuery) return;
+      sugLastQuery = q;
+      if (sugController) sugController.abort();
+      if (q.length < 8) { renderSimilarSuggestions([]); return; }
+      sugController = typeof AbortController !== "undefined" ? new AbortController() : null;
+      fetch("/sugestoes/similares?q=" + encodeURIComponent(q), {
+        headers: { "Accept": "application/json" },
+        signal: sugController ? sugController.signal : undefined,
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) { renderSimilarSuggestions(data.results || []); })
+        .catch(function () { });
+    };
+
+    sugInput.addEventListener("input", function () {
+      clearTimeout(sugTimer);
+      sugTimer = setTimeout(searchSimilarSuggestions, 400);
+    });
+    if (sugInput.value.trim()) searchSimilarSuggestions();
+  }
+
+  document.querySelectorAll("[data-share-path]").forEach(function (input) {
+    input.value = window.location.origin + input.getAttribute("data-share-path");
+  });
+  document.querySelectorAll("[data-copy-link]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = document.getElementById(btn.getAttribute("data-copy-link"));
+      var status = btn.closest(".share-box") && btn.closest(".share-box").querySelector("[data-copy-status]");
+      if (!input) return;
+      var done = function (ok) {
+        if (status) status.textContent = ok ? "Link copiado." : "Não foi possível copiar. Selecione o link e copie manualmente.";
+        var original = btn.getAttribute("data-label") || btn.textContent.trim();
+        btn.setAttribute("data-label", original);
+        if (ok) {
+          btn.lastChild.textContent = "Copiado!";
+          setTimeout(function () { btn.lastChild.textContent = original; }, 2000);
+        } else {
+          input.select();
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(function () { done(true); }, function () { done(false); });
+      } else {
+        input.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+        done(ok);
+      }
+    });
+  });
+
   var similarBox = document.getElementById("similar-topics");
   var similarInput = document.getElementById("topic-title");
   if (similarBox && similarInput && window.fetch) {
@@ -400,7 +478,7 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
           return res.json();
         })
         .then(function (data) { renderSimilar(data.results || []); })
-        .catch(function () { /* sugestões são opcionais */ });
+        .catch(function () { });
     };
 
     similarInput.addEventListener("input", function () {
@@ -410,14 +488,9 @@ var EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"
     if (similarInput.value.trim()) searchSimilar();
   }
 
-  // ── Foco no resumo de erros (leitores de tela leem a mensagem) ───────
   var errorBox = document.querySelector("[data-autofocus-error]");
   if (errorBox) errorBox.focus();
 
-  // ── Limpa da URL os avisos de uma única exibição ─────────────────────
-  // Depois de salvar/publicar, o servidor redireciona com ?submitted=1 etc. Com
-  // o aviso já exibido, esses parâmetros saem da barra de endereço; assim ele
-  // não reaparece ao recarregar a página nem ao compartilhar o link.
   var TRANSIENT = ["submitted", "reported", "created", "edited", "removed", "removido", "enviada", "analise", "trocaEmail", "saved", "pwSaved", "ok", "erro"];
   if (window.history && window.history.replaceState && window.location.search) {
     var params = new URLSearchParams(window.location.search);

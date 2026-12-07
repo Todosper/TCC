@@ -1,11 +1,11 @@
-<% var hasErrors = !!(errors.title || errors.description || errors.identity); %>
+<% var hasErrors = !!(errors.title || errors.description || errors.category || errors.identity); %>
 <div class="container-md page-pad">
   <div class="auth-header-row">
     <a href="/sugestoes" class="auth-back-btn" aria-label="Voltar às sugestões" title="Voltar às sugestões"><%- icon('arrowLeft', 16) %></a>
     <div><h1>Enviar sugestão</h1><p>Ajude a construir um campus melhor para todos.</p></div>
   </div>
   <div class="suggestion-privacy suggestion-privacy-spaced">
-    <%- icon('shield', 17) %><span>Sua sugestão ficará pendente de aprovação e será visível apenas para administradores até a moderação. Não há comentários nesta área.</span>
+    <%- icon('shield', 17) %><span>Sua sugestão ficará pendente de aprovação e será visível apenas para administradores até a moderação. Ao chegar a <%= suggestionGoal %> apoios, a direção se compromete a responder em até <%= suggestionResponseDays %> dias.</span>
   </div>
   <% if (errors.general) { %>
     <div class="auth-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 16) %><%= errors.general %></div>
@@ -14,6 +14,10 @@
   <% } %>
   <form method="POST" action="/sugestoes/nova" class="card card-pad-lg create-form-card">
     <%- include('partials/csrf-field') %>
+    <% if (sourceTopic) { %>
+      <input type="hidden" name="sourceTopic" value="<%= sourceTopic._id %>">
+      <div class="notice-box"><%- icon('messageSquare', 16) %><p>Esta sugestão será ligada à discussão do Fórum “<%= sourceTopic.title %>”. Revise o texto antes de enviar.</p></div>
+    <% } %>
     <div class="field">
       <label for="suggestion-title">Título da sugestão</label>
       <input class="input <%= errors.title ? 'error' : '' %>" id="suggestion-title" name="title" maxlength="120" required
@@ -22,6 +26,20 @@
         aria-describedby="suggestion-title-count<%= errors.title ? ' suggestion-title-error' : '' %>"<%- errors.title ? ' aria-invalid="true"' : '' %>>
       <p class="field-hint" id="suggestion-title-count">0/120 caracteres</p>
       <% if (errors.title) { %><p class="field-error" id="suggestion-title-error"><%- icon('alertCircle', 12) %><%= errors.title %></p><% } %>
+      <div class="similar-topics" id="similar-suggestions" hidden>
+        <p class="similar-topics-title">Já existe algo parecido? Apoie a ideia em vez de criar outra, assim os apoios se somam:</p>
+        <ul class="similar-topics-list" id="similar-suggestions-list"></ul>
+      </div>
+      <p class="sr-only" role="status" id="similar-suggestions-status"></p>
+    </div>
+    <div class="field">
+      <label for="suggestion-category">Categoria</label>
+      <select class="input <%= errors.category ? 'error' : '' %>" id="suggestion-category" name="category" required
+        <%- errors.category ? 'aria-invalid="true" aria-describedby="suggestion-category-error"' : '' %>>
+        <option value="">Selecione…</option>
+        <% categories.forEach(function (c) { %><option value="<%= c.id %>" <%= form.category === c.id ? 'selected' : '' %>><%= c.label %></option><% }) %>
+      </select>
+      <% if (errors.category) { %><p class="field-error" id="suggestion-category-error"><%- icon('alertCircle', 12) %><%= errors.category %></p><% } %>
     </div>
     <div class="field">
       <label for="suggestion-description">Descrição detalhada</label>

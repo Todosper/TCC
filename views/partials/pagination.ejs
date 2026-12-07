@@ -1,11 +1,3 @@
-<%#
-  Paginação reutilizável. Recebe:
-    - page: número da página atual (começa em 1)
-    - totalPages: total de páginas
-    - baseQuery: query string já montada, sem "page" (ex.: "cat=duvidas&q=prova"); pode ser ""
-    - basePath: caminho da rota (ex.: "/forum" ou "/admin/users")
-    - anchor (opcional): id do trecho da página para onde os links levam (ex.: "comentarios")
-%>
 <% if (totalPages > 1) { %>
   <nav class="pagination" aria-label="Paginação">
     <% var sep = baseQuery ? baseQuery + '&' : ''; %>

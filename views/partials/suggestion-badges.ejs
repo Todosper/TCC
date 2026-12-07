@@ -1,0 +1,6 @@
+<div class="suggestion-tags">
+  <% if (s.category) { %><span class="badge <%= catCls(s.category) %>"><%= catLabel(s.category) %></span><% } %>
+  <% if (s.sourceTopic) { %><span class="badge badge-gray"><%- icon('messageSquare', 12) %> Nasceu no Fórum</span><% } %>
+  <% if (s.awaiting) { %><span class="badge <%= s.overdue ? 'badge-red' : 'badge-amber' %>"><%- icon('clock', 12) %> Aguardando a direção</span><% } %>
+  <% if (s.hasResponse) { %><span class="badge badge-emerald"><%- icon('checkCircle2', 12) %> Respondida pela direção</span><% } %>
+</div>

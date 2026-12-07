@@ -41,22 +41,54 @@
   <% } %>
 
   <% if (suggestion.moderationStatus === 'approved') { %>
+    <%
+      var f = form || {
+        status: suggestion.status,
+        response: (suggestion.officialResponse && suggestion.officialResponse.text) || '',
+        department: (suggestion.officialResponse && suggestion.officialResponse.department) || '',
+        expectedDate: suggestion.expectedDate ? new Date(suggestion.expectedDate).toISOString().slice(0, 10) : ''
+      };
+    %>
+    <div class="admin-suggestion-section">
+      <strong class="text-sm">Apoios e meta</strong>
+      <p class="text-sm">
+        <%= supportCount %> <%= plural(supportCount, 'apoio', 'apoios') %> (meta: <%= goal %>).
+        <% if (info.goalReachedAt) { %>
+          Meta atingida em <%= fmtDate(info.goalReachedAt) %>.
+          <% if (info.awaiting) { %>Prazo de resposta: <strong><%= fmtDate(info.deadline) %></strong><%= info.overdue ? ' — vencido' : '' %>.<% } %>
+        <% } else { %>
+          Faltam <%= Math.max(goal - supportCount, 0) %> para a direção se comprometer a responder em até <%= responseDays %> dias.
+        <% } %>
+      </p>
+    </div>
     <div class="admin-suggestion-section">
       <form method="POST" action="/admin/sugestoes/<%= suggestion._id %>/status" class="field">
         <%- include('../partials/csrf-field') %>
+        <h2>Andamento e resposta da direção</h2>
         <label for="status">Andamento público</label>
         <select class="input" id="status" name="status">
-          <option value="analysis" <%= suggestion.status === 'analysis' ? 'selected' : '' %>>🟡 Em análise</option>
-          <option value="planned" <%= suggestion.status === 'planned' ? 'selected' : '' %>>🔵 Planejada</option>
-          <option value="implemented" <%= suggestion.status === 'implemented' ? 'selected' : '' %>>🟢 Implementada</option>
-          <option value="not_implemented" <%= suggestion.status === 'not_implemented' ? 'selected' : '' %>>🔴 Não será implementada</option>
+          <option value="analysis" <%= f.status === 'analysis' ? 'selected' : '' %>>🟡 Em análise</option>
+          <option value="planned" <%= f.status === 'planned' ? 'selected' : '' %>>🔵 Planejada</option>
+          <option value="implemented" <%= f.status === 'implemented' ? 'selected' : '' %>>🟢 Implementada</option>
+          <option value="not_implemented" <%= f.status === 'not_implemented' ? 'selected' : '' %>>🔴 Não será implementada</option>
         </select>
-        <label for="statusReason">Justificativa para “Não será implementada”</label>
-        <textarea id="statusReason" name="statusReason" class="input <%= errors.statusReason ? 'error' : '' %>" rows="3" maxlength="1000"
-          <%- errors.statusReason ? 'aria-invalid="true" aria-describedby="statusReason-error"' : '' %>><%= suggestion.statusReason || '' %></textarea>
-        <% if (errors.statusReason) { %><p class="field-error" id="statusReason-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 12) %><%= errors.statusReason %></p><% } %>
-        <button class="btn btn-primary" type="submit">Salvar andamento</button>
+        <label for="response">Resposta da direção <span class="text-gray-500">(aparece publicamente; obrigatória para “Não será implementada”)</span></label>
+        <textarea id="response" name="response" class="input <%= errors.response ? 'error' : '' %>" rows="5" maxlength="2000"
+          placeholder="Explique a decisão, os próximos passos ou o que foi feito."
+          <%- errors.response ? 'aria-invalid="true" aria-describedby="response-error"' : '' %>><%= f.response %></textarea>
+        <% if (errors.response) { %><p class="field-error" id="response-error" tabindex="-1" data-autofocus-error><%- icon('alertCircle', 12) %><%= errors.response %></p><% } %>
+        <label for="department">Setor ou responsável <span class="text-gray-500">(opcional)</span></label>
+        <input id="department" name="department" class="input <%= errors.department ? 'error' : '' %>" maxlength="80" value="<%= f.department %>" placeholder="Ex.: Direção de Ensino, Coordenação de TI">
+        <% if (errors.department) { %><p class="field-error"><%- icon('alertCircle', 12) %><%= errors.department %></p><% } %>
+        <label for="expectedDate">Previsão de conclusão <span class="text-gray-500">(só para “Planejada”)</span></label>
+        <input id="expectedDate" name="expectedDate" type="date" class="input <%= errors.expectedDate ? 'error' : '' %>" value="<%= f.expectedDate %>">
+        <% if (errors.expectedDate) { %><p class="field-error"><%- icon('alertCircle', 12) %><%= errors.expectedDate %></p><% } %>
+        <p class="field-hint">Ao salvar, o autor e quem apoiou a sugestão recebem uma notificação.</p>
+        <button class="btn btn-primary" type="submit">Salvar andamento e resposta</button>
       </form>
+    </div>
+    <div class="admin-suggestion-section">
+      <a class="btn btn-outline btn-sm" href="/sugestoes/<%= suggestion._id %>" target="_blank" rel="noopener">Ver como aparece no site</a>
     </div>
   <% } %>
 

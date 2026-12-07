@@ -10,11 +10,8 @@ const PAGE_SIZE = 15;
 const DROPDOWN_LIMIT = 10;
 const FILTERS = ["all", "unread"];
 
-// ─── API usada pelo sino da barra superior ──────────────────────────────────
 router.get("/api/notifications", requireAuth, async (req, res) => {
   try {
-    // Lista e contagem são independentes: buscadas em paralelo. O sino mostra só
-    // as mais recentes; a lista completa fica em /notificacoes.
     const [notifications, unreadCount] = await Promise.all([
       Notification.find({ recipient: req.session.user.id })
         .sort({ createdAt: -1 })
@@ -50,13 +47,10 @@ router.post("/api/notifications/:id/read", requireAuth, async (req, res) => {
   }
 });
 
-// ─── Tela de notificações ───────────────────────────────────────────────────
-// Só links internos do próprio site são seguidos.
 function safeLink(link) {
   return typeof link === "string" && link.startsWith("/") && !link.startsWith("//") && !link.startsWith("/\\") ? link : "/";
 }
 
-// Volta para a mesma lista (mesmo filtro e página) depois de uma ação.
 function listUrl(source) {
   const filter = FILTERS.includes(asString(source.filter)) ? asString(source.filter) : "all";
   const page = parsePage(source.page);
@@ -103,7 +97,6 @@ router.post("/notificacoes/ler-todas", requireAuth, asyncHandler(async (req, res
   res.redirect(listUrl(req.body));
 }));
 
-// Marca como lida e segue para o assunto da notificação.
 router.post("/notificacoes/:id/abrir", requireAuth, asyncHandler(async (req, res) => {
   if (!isObjectIdString(req.params.id)) return res.redirect("/notificacoes");
   const notification = await Notification.findOneAndUpdate(
@@ -113,7 +106,6 @@ router.post("/notificacoes/:id/abrir", requireAuth, asyncHandler(async (req, res
   res.redirect(notification ? safeLink(notification.link) : listUrl(req.body));
 }));
 
-// Só marca como lida, sem sair da lista.
 router.post("/notificacoes/:id/lida", requireAuth, asyncHandler(async (req, res) => {
   if (isObjectIdString(req.params.id)) {
     await Notification.updateOne({ _id: req.params.id, recipient: req.session.user.id }, { read: true });
@@ -121,7 +113,6 @@ router.post("/notificacoes/:id/lida", requireAuth, asyncHandler(async (req, res)
   res.redirect(listUrl(req.body));
 }));
 
-// Apaga uma notificação. Só apaga as do próprio usuário.
 router.post("/notificacoes/:id/excluir", requireAuth, asyncHandler(async (req, res) => {
   if (isObjectIdString(req.params.id)) {
     await Notification.deleteOne({ _id: req.params.id, recipient: req.session.user.id });
@@ -129,7 +120,6 @@ router.post("/notificacoes/:id/excluir", requireAuth, asyncHandler(async (req, r
   res.redirect(listUrl(req.body));
 }));
 
-// Apaga todas as notificações do usuário (lidas e não lidas).
 router.post("/notificacoes/apagar-todas", requireAuth, asyncHandler(async (req, res) => {
   await Notification.deleteMany({ recipient: req.session.user.id });
   res.redirect("/notificacoes");

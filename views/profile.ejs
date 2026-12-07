@@ -145,7 +145,7 @@
           <% activity.suggestions.forEach(function (s) { %>
             <li>
               <% if (s.moderationStatus === 'approved') { %>
-                <a href="/sugestoes#sug-<%= s._id %>" class="activity-link"><%= s.title %></a>
+                <a href="/sugestoes/<%= s._id %>" class="activity-link"><%= s.title %></a>
               <% } else { %>
                 <span class="activity-link-static"><%= s.title %></span>
               <% } %>
@@ -155,6 +155,7 @@
                 </span>
                 <span><%= fmtDate(s.createdAt) %></span>
                 <% if (s.isAnonymous) { %><span>Publicação anônima</span><% } %>
+                <% if (s.moderationStatus === 'approved' && s.officialResponse && s.officialResponse.text) { %><span class="activity-status activity-approved">Respondida pela direção</span><% } else if (s.moderationStatus === 'approved' && s.goalReachedAt) { %><span class="activity-status activity-pending">Aguardando a direção</span><% } %>
               </div>
               <% if (s.moderationStatus === 'rejected' && s.rejectionReason) { %>
                 <p class="activity-reason"><strong>Motivo:</strong> <%= s.rejectionReason %></p>

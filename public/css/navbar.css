@@ -1,7 +1,3 @@
-/* ============================================================
-   Navbar e Footer
-   ============================================================ */
-
 .navbar {
   position: sticky;
   top: 0;
@@ -140,7 +136,6 @@
 }
 .navbar-btn-white:hover { background: var(--green-700); }
 
-/* Dropdown de notificações */
 .notif-dropdown {
   position: absolute;
   right: 0;
@@ -167,7 +162,6 @@
 .notif-header button { background: none; border: none; color: var(--gray-500); cursor: pointer; display: flex; padding: 0.25rem; border-radius: 0.25rem; }
 .notif-header button:hover { color: var(--green-700); background: var(--green-50); }
 
-/* Mobile menu toggle */
 .navbar-mobile-toggle {
   display: flex;
   background: none; border: none; color: var(--green-800); cursor: pointer; padding: 0.5rem;
@@ -208,7 +202,6 @@
 .navbar-mobile-cta { color: #fff; font-weight: 500; background: var(--green-800); }
 .navbar-mobile-cta:hover { background: var(--green-700); }
 
-/* ── Footer ──────────────────────────────────────────────────────────── */
 .footer {
   background: #111827;
   color: var(--gray-400);
@@ -250,9 +243,6 @@
   text-align: center;
 }
 
-/* ── Menu e notificações no celular ─────────────────────────────────────
-   Abaixo de 768px o grupo da direita some, mas o sino de notificações
-   continua visível ao lado do botão do menu. */
 .navbar-logout-form { margin: 0; display: flex; }
 .navbar-mobile-full { width: 100%; font-family: inherit; }
 @media (max-width: 767px) {
@@ -267,7 +257,6 @@
   }
 }
 
-/* ── Sino: mensagens longas e rodapé com link para a tela completa ───────── */
 #notif-list { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; }
 .notif-item p:first-child {
   overflow-wrap: anywhere;
@@ -285,7 +274,6 @@
   #notif-list { max-height: calc(100vh - 14rem); max-height: calc(100dvh - 14rem); }
 }
 
-/* ── Tela de notificações (/notificacoes) ────────────────────────────────── */
 .notifications-page .tabs { margin-bottom: 1.25rem; }
 .notif-page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .notif-page-item {

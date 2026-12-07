@@ -1,6 +1,5 @@
 <%
   var hasErrors = !!(errors.title || errors.category || errors.body);
-  // Serve para criar e para editar (editTopicId só existe na edição).
   var editing = !!locals.editTopicId;
   var backUrl = editing ? '/forum/topico/' + locals.editTopicId : '/forum';
 %>

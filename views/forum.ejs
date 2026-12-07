@@ -1,5 +1,4 @@
 <%
-  // Monta a URL do fórum mantendo os filtros ativos, trocando só o que for pedido.
   var buildUrl = function (over) {
     var p = { cat: selCat, q: query, sort: sort !== 'recent' ? sort : '', filter: statusFilter };
     Object.keys(over).forEach(function (k) { p[k] = over[k]; });

@@ -18,28 +18,18 @@ const {
   ALLOWED_EMAIL_DOMAINS,
 } = require("../helpers/email");
 
-// Intervalo mínimo entre dois reenvios automáticos do e-mail de verificação
-// (evita encher a caixa de entrada de quem tenta entrar várias vezes).
 const RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 
 const PASSWORD_MIN = 8;
-// O bcrypt só considera os primeiros 72 bytes da senha; acima disso, senhas
-// diferentes seriam tratadas como iguais.
 const PASSWORD_MAX_BYTES = 72;
 const NAME_MIN = 2;
 const NAME_MAX = 100;
 
-// Mostra a tela de login com uma mensagem. O status HTTP importa para o limite
-// de tentativas: respostas com status de erro (>= 400) contam como tentativa
-// falha; respostas 200 não contam (ex.: senha correta, mas e-mail não confirmado).
-// `unverified` mostra, abaixo do botão Entrar, o botão "Reenviar e-mail de confirmação".
 function renderLogin(res, error, { email = "", next = "", status = 200, unverified = false } = {}) {
   return res.status(status).render("login", { title: "Entrar", error, form: { email, next }, unverified });
 }
 
 function startSession(req, user) {
-  // Gera um novo id de sessão no login, para que um id anterior ao login nunca
-  // passe a valer como sessão autenticada.
   return new Promise((resolve, reject) => {
     req.session.regenerate((err) => {
       if (err) return reject(err);
@@ -50,15 +40,12 @@ function startSession(req, user) {
         role: user.role,
         isAdmin: user.isAdmin,
       };
-      // Marca o início desta sessão. Se a senha for trocada depois, a sessão
-      // deixa de valer (ver middleware/auth.js).
       req.session.authAt = Date.now();
       req.session.save((saveErr) => (saveErr ? reject(saveErr) : resolve()));
     });
   });
 }
 
-// ─── LOGIN ──────────────────────────────────────────────────────────────────
 router.get("/login", (req, res) => {
   const next = safeNext(asString(req.query.next));
   if (req.session.user) return res.redirect(next);
@@ -79,14 +66,9 @@ router.post("/login", loginLimiter, async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return fail("E-mail ou senha inválidos.");
 
-    // O bloqueio só é informado depois de confirmar a senha, para não revelar
-    // a quem não a conhece que a conta existe e está bloqueada.
     const blocked = () => fail("Sua conta está bloqueada. Contate a administração.", 403);
 
     if (user.firebaseUid) {
-      // Conta vinculada ao Firebase: é o Firebase que confere a senha. Assim,
-      // uma senha redefinida pelo e-mail passa a valer na hora e a antiga deixa
-      // de valer.
       if (!firebase.isConfigured()) {
         return fail("Serviço de autenticação indisponível no momento. Tente mais tarde.", 503);
       }
@@ -123,13 +105,9 @@ router.post("/login", loginLimiter, async (req, res) => {
         const message = resent
           ? `Seu e-mail ainda não foi confirmado. Enviamos um novo link para ${user.email} — confira também o spam.`
           : `Seu e-mail ainda não foi confirmado. Já enviamos um link para ${user.email} — confira a caixa de entrada e o spam. Se não encontrar, tente entrar de novo em cerca de ${waitMinutes} min para receber outro.`;
-        // Status 200: a senha estava correta, então não conta como tentativa falha.
         return renderLogin(res, message, { email, next: formNext, unverified: true });
       }
 
-      // Mantém o MongoDB em sincronia com o Firebase: e-mail verificado e hash
-      // da senha, que muda quando ela é redefinida pelo link do e-mail. Uma
-      // senha nova encerra as outras sessões abertas dessa conta.
       if (user.emailVerified !== true) user.emailVerified = true;
       if (!(await user.comparePassword(password))) {
         user.password = password;
@@ -137,7 +115,6 @@ router.post("/login", loginLimiter, async (req, res) => {
       }
       if (user.isModified()) await user.save();
     } else {
-      // Conta antiga, sem Firebase: a senha é conferida com bcrypt.
       const match = await user.comparePassword(password);
       if (!match) return fail("E-mail ou senha inválidos.");
       if (user.status === "bloqueado") return blocked();
@@ -151,11 +128,6 @@ router.post("/login", loginLimiter, async (req, res) => {
   }
 });
 
-// ─── REGISTER ───────────────────────────────────────────────────────────────
-// Botão "Reenviar e-mail de confirmação" da tela de login. O Firebase só aceita o
-// pedido de quem acabou de entrar com a senha, então o formulário de login
-// (e-mail + senha) é reaproveitado: aqui a senha é conferida, mas nenhuma sessão
-// é aberta. Respeita o mesmo intervalo mínimo do reenvio automático do login.
 router.post("/login/reenviar-confirmacao", resendLimiter, async (req, res) => {
   const email = normalizeEmail(req.body.loginOrEmail);
   const password = asString(req.body.password);
@@ -168,8 +140,6 @@ router.post("/login/reenviar-confirmacao", resendLimiter, async (req, res) => {
     if (!email || !password) return fail("Preencha o e-mail e a senha para receber outro e-mail de confirmação.", 400);
 
     const user = await User.findOne({ email });
-    // Só contas ligadas ao Firebase têm e-mail para confirmar. A mensagem é a
-    // mesma de senha errada, para não revelar quais e-mails existem.
     if (!user || !user.firebaseUid) return fail("E-mail ou senha inválidos.");
     if (!firebase.isConfigured()) return fail("Serviço de autenticação indisponível no momento. Tente mais tarde.", 503);
 
@@ -242,16 +212,12 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
     return res.status(400).render("register", { title: "Criar Conta", errors, form, done: false });
   }
 
-  // 1) Cria a conta no Firebase (se estiver configurado). Se falhar, nada é
-  //    gravado no MongoDB.
   let fbSession = null;
   if (firebase.isConfigured()) {
     try {
       fbSession = await firebase.signUp(email, password);
     } catch (err) {
       if (err.code === "EMAIL_EXISTS") {
-        // Sobra de um cadastro anterior (ex.: usuário apagado do MongoDB, mas
-        // não do Firebase). Se a senha informada for a mesma, reaproveita.
         try {
           fbSession = await firebase.signIn(email, password);
         } catch (e) {
@@ -271,7 +237,6 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
     }
   }
 
-  // 2) Cria o usuário no MongoDB.
   try {
     const data = { name, email, password, emailHistory: [email] };
     if (fbSession) {
@@ -280,7 +245,6 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
     }
     const user = await User.create(data);
 
-    // 3) Pede ao Firebase para enviar o e-mail de verificação.
     let verifyEmail = null;
     if (fbSession) {
       try {
@@ -288,7 +252,6 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
         user.verificationEmailSentAt = new Date();
         await user.save();
       } catch (err) {
-        // Não derruba o cadastro: ao entrar, o link é reenviado automaticamente.
         console.error("Falha ao enviar e-mail de verificação:", err.message);
       }
       verifyEmail = user.email;
@@ -302,13 +265,6 @@ router.post("/register", registerLimiter, asyncHandler(async (req, res) => {
   }
 }));
 
-// ─── FORGOT PASSWORD ────────────────────────────────────────────────────────
-// Quem envia o e-mail é o Firebase; o link abre a página de redefinição do
-// próprio Firebase. A nova senha passa a valer no próximo login, e o hash do
-// MongoDB é atualizado nesse momento (ver POST /login).
-//
-// A resposta é sempre a mesma ("e-mail enviado"), exista a conta ou não, para
-// não revelar quais e-mails estão cadastrados.
 router.get("/forgot-password", (req, res) => {
   res.render("forgot-password", { title: "Recuperar Senha", error: null, sent: false });
 });
@@ -324,9 +280,6 @@ router.post("/forgot-password", forgotLimiter, async (req, res) => {
       const user = await User.findOne({ email });
 
       if (user && user.status !== "bloqueado") {
-        // Conta antiga, ainda sem Firebase: cria a conta lá com uma senha
-        // aleatória (que ninguém conhece) e vincula. A pessoa define a senha
-        // real pelo link do e-mail.
         if (!user.firebaseUid) {
           try {
             const fb = await firebase.signUp(email, crypto.randomBytes(24).toString("base64url"));
@@ -346,11 +299,6 @@ router.post("/forgot-password", forgotLimiter, async (req, res) => {
   res.render("forgot-password", { title: "Recuperar Senha", error: null, sent: true });
 });
 
-// ─── LOGIN / CADASTRO COM O GOOGLE ──────────────────────────────────────────
-// O mesmo endereço de retorno atende dois usos, guardados na sessão:
-//   "login"  entrar com o Google, ou criar a conta se o e-mail for de um
-//            domínio permitido (ALLOWED_EMAIL_DOMAINS) e nunca usado;
-//   "email"  trocar o e-mail da conta logada pelo da conta Google escolhida.
 const GOOGLE_AUTH_MAX_AGE_MS = 10 * 60 * 1000;
 
 const GOOGLE_LOGIN_ERRORS = {
@@ -407,7 +355,6 @@ router.get("/auth/google/callback", loginLimiter, asyncHandler(async (req, res) 
     crypto.timingSafeEqual(Buffer.from(state), Buffer.from(saved.state));
   if (!stateOk) return failLogin("Não foi possível concluir o login com o Google. Tente novamente.");
 
-  // A pessoa cancelou na tela do Google.
   if (req.query.error) {
     return purpose === "email" ? res.redirect("/profile?trocaEmail=cancelado") : failLogin("Login com o Google cancelado.", 200);
   }
@@ -429,7 +376,6 @@ router.get("/auth/google/callback", loginLimiter, asyncHandler(async (req, res) 
   }
 
   if (purpose === "email") {
-    // Só vale se for a mesma pessoa que iniciou o pedido, ainda logada.
     if (!req.session.user || req.session.user.id !== saved.userId) return res.redirect("/login");
     const user = await User.findById(saved.userId);
     if (!user) return res.redirect("/login");
@@ -457,9 +403,6 @@ router.get("/auth/google/callback", loginLimiter, asyncHandler(async (req, res) 
   res.redirect(safeNext(saved.next));
 }));
 
-// ─── LOGOUT ─────────────────────────────────────────────────────────────────
-// É POST (e não GET) para que outro site não consiga encerrar a sessão do
-// usuário sem interação real dele.
 router.post("/logout", (req, res) => {
   req.session.destroy(() => {
     res.clearCookie("connect.sid");
