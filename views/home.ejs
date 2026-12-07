@@ -60,38 +60,6 @@
   </div>
 </section>
 
-<% if (showcase.items.length > 0) { %>
-<section class="container showcase" aria-labelledby="showcase-title">
-  <div class="section-header">
-    <div>
-      <h2 class="section-title" id="showcase-title"><%= showcase.kind === 'implemented' ? 'Sugestões que viraram realidade' : 'Ideias mais apoiadas' %></h2>
-      <p class="showcase-sub">
-        <% if (showcase.kind === 'implemented') { %>
-          <%= showcase.implementedCount %> <%= plural(showcase.implementedCount, 'sugestão implementada', 'sugestões implementadas') %><% if (showcase.plannedCount > 0) { %> · <%= showcase.plannedCount %> <%= plural(showcase.plannedCount, 'planejada', 'planejadas') %><% } %>
-        <% } else { %>
-          Com <%= suggestionGoal %> apoios, a direção se compromete a responder em até <%= suggestionResponseDays %> dias.
-        <% } %>
-      </p>
-    </div>
-    <a href="/sugestoes<%= showcase.kind === 'implemented' ? '?status=implemented' : '' %>" class="section-link">Ver sugestões <%- icon('chevronRight', 16) %></a>
-  </div>
-  <div class="showcase-grid">
-    <% showcase.items.forEach(function (it) {
-      var hasResponse = it.officialResponse && it.officialResponse.text;
-      var text = hasResponse ? it.officialResponse.text : it.description;
-      if (text.length > 140) text = text.slice(0, 140).trim() + '…';
-    %>
-      <a href="/sugestoes/<%= it._id %>" class="showcase-card">
-        <span class="suggestion-status <%= it.status %>"><%= suggestionStatus[it.status] %></span>
-        <h3><%= it.title %></h3>
-        <p><%= hasResponse ? 'Direção: ' : '' %><%= text %></p>
-        <span class="showcase-meta"><%- icon('thumbsUp', 13) %> <%= it.supportCount %> <%= plural(it.supportCount, 'apoio', 'apoios') %></span>
-      </a>
-    <% }) %>
-  </div>
-</section>
-<% } %>
-
 <section class="container home-main">
   <div class="home-grid">
     <div>

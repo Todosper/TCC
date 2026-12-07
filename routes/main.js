@@ -88,37 +88,6 @@ const TOPIC_LIST_FIELDS = "title category authorName locked createdAt views solv
 
 const notFound = (res) => res.status(404).render("404", { title: "Não encontrado" });
 
-const SHOWCASE_SIZE = 3;
-
-async function loadSuggestionShowcase() {
-  const fields = {
-    title: 1, status: 1, category: 1, description: 1, officialResponse: 1,
-    supportCount: { $size: { $ifNull: ["$votes", []] } },
-  };
-  const [implementedCount, plannedCount, implemented] = await Promise.all([
-    Suggestion.countDocuments({ moderationStatus: "approved", status: "implemented" }),
-    Suggestion.countDocuments({ moderationStatus: "approved", status: "planned" }),
-    Suggestion.aggregate([
-      { $match: { moderationStatus: "approved", status: "implemented" } },
-      { $sort: { statusUpdatedAt: -1, publishedAt: -1, _id: -1 } },
-      { $limit: SHOWCASE_SIZE },
-      { $project: fields },
-    ]),
-  ]);
-  let items = implemented;
-  let kind = "implemented";
-  if (items.length === 0) {
-    kind = "supported";
-    items = await Suggestion.aggregate([
-      { $match: { moderationStatus: "approved" } },
-      { $addFields: { supportCount: { $size: { $ifNull: ["$votes", []] } } } },
-      { $sort: { supportCount: -1, publishedAt: -1, _id: -1 } },
-      { $limit: SHOWCASE_SIZE },
-      { $project: fields },
-    ]);
-  }
-  return { kind, items, implementedCount, plannedCount };
-}
 router.get("/", asyncHandler(async (req, res) => {
   const recentTopicsPromise = Topic.find()
     .sort({ createdAt: -1 })
@@ -134,21 +103,17 @@ router.get("/", asyncHandler(async (req, res) => {
       }));
     });
 
-  const showcasePromise = loadSuggestionShowcase();
-
-  const [recentTopics, faqs, userCount, topicCount, commentCount, faqCount, showcase] = await Promise.all([
+  const [recentTopics, faqs, userCount, topicCount, commentCount, faqCount] = await Promise.all([
     recentTopicsPromise,
     Faq.find().sort({ createdAt: 1, _id: 1 }).select("question").limit(4).lean(),
     User.estimatedDocumentCount(),
     Topic.estimatedDocumentCount(),
     Comment.estimatedDocumentCount(),
     Faq.estimatedDocumentCount(),
-    showcasePromise,
   ]);
 
   res.render("home", {
     title: "Início",
-    showcase,
     recentTopics,
     faqs,
     stats: { userCount, topicCount, commentCount, faqCount },
