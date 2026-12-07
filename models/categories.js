@@ -1,6 +1,3 @@
-// Categorias do Fórum — fixas no sistema (não precisam de coleção própria,
-// mas centralizamos aqui para reuso em todas as views e rotas).
-
 const CATEGORIES = [
   { id: "academico", label: "Acadêmico", cls: "badge-blue" },
   { id: "matricula", label: "Matrícula", cls: "badge-emerald" },

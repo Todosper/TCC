@@ -1,5 +1,3 @@
-// Valida o destino de um redirecionamento pedido pelo navegador (ex.: ?next=).
-// Só aceita caminhos internos do próprio site; qualquer outra coisa volta para "/".
 const BLOCKED_PREFIXES = ["/login", "/register", "/logout", "/forgot-password"];
 
 function safeNext(value) {

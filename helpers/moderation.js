@@ -1,18 +1,3 @@
-// Moderação automática de textos publicados no site.
-//
-// Três listas:
-//   PROFANITY  palavrões. A palavra é censurada ("porra" -> "p@##@") e o texto
-//              é publicado normalmente.
-//   BLOCKED    palavras e expressões que indicam crime, golpe, spam ou conteúdo
-//              proibido. O texto NÃO é publicado: fica retido para um
-//              administrador analisar.
-//   SUSPECT    palavras comuns que também aparecem em spam ("oferta"). O texto
-//              é publicado e o termo só fica marcado para a moderação.
-//
-// A comparação ignora maiúsculas, acentos, letras repetidas ("poooorra") e
-// trocas comuns de letras por símbolos ("p0rr@"), e só vale para palavras
-// inteiras (assim "cu" não pega "cultura" nem "puta" pega "disputa").
-
 const PROFANITY = [
   "porra", "caralho", "karalho", "caraio", "carai", "krl",
   "cacete", "merda", "bosta",
@@ -24,7 +9,6 @@ const PROFANITY = [
 ];
 
 const BLOCKED = [
-  // Publicidade e promoções indesejadas
   "Ganhe dinheiro rápido",
   "Trabalho fácil online",
   "Aposte agora",
@@ -43,7 +27,6 @@ const BLOCKED = [
   "Sorteio de PIX",
   "Envie um PIX para receber seu prêmio",
 
-  // Promoção de pornografia e violência
   "Acesse agora vídeos exclusivos",
   "Conteúdo adulto gratuito",
   "Mulheres solteiras na sua região",
@@ -57,7 +40,6 @@ const BLOCKED = [
   "Download grátis de material proibido",
   "Participe da comunidade sem regras",
 
-  // Golpes na internet e esquemas financeiros
   "Ganhe muito dinheiro por dia sem esforço",
   "Investimento garantido, sem riscos",
   "Enriqueça",
@@ -71,37 +53,27 @@ const BLOCKED = [
   "Convide 5 amigos e comece a lucrar",
   "Faça uma transferência para ativar sua conta premium",
 
-  // Nazismo e discurso de ódio
   "nazismo", "nazista", "neonazismo", "neonazista", "nazi",
   "heil hitler", "sieg heil", "supremacia branca", "supremacista",
   "white power", "ku klux klan",
   "crioulo", "preto imundo", "negro imundo", "viado", "traveco", "sapatão",
 
-  // Ameaças e incitação à violência
   "vou te matar", "vou matar vocês", "vou matar todos",
   "vou explodir a escola", "vou explodir o campus",
   "ataque à escola", "ataque na escola", "ataque ao campus",
   "massacre na escola", "tiroteio na escola", "atirar na escola", "atirar em todos",
   "vou estuprar", "vou te estuprar",
 
-  // Abuso sexual infantil
   "pornografia infantil", "pedofilia", "pedófilo",
 
-  // Drogas e documentos falsos
   "vendo drogas", "vendo maconha", "vendo cocaína", "vendo crack", "venda de drogas",
   "atestado falso", "diploma falso", "documento falso",
 ];
 
-// Termos que só marcam a postagem, sem bloquear.
 const SUSPECT = ["Oferta", "Desconto", "Sorteio", "Aposte", "Renda extra"];
 
-// ─── Normalização ───────────────────────────────────────────────────────────
-// Letras e números que costumam substituir letras para burlar filtros.
 const LOOKALIKES = { "@": "a", "4": "a", "3": "e", "1": "i", "0": "o", "$": "s" };
 
-// Devolve o texto normalizado (minúsculas, sem acentos, sem letras repetidas em
-// sequência) e, para cada caractere dele, onde começa e termina no original.
-// Esse mapa permite censurar o trecho certo do texto que a pessoa digitou.
 function normalize(text) {
   let norm = "";
   const starts = [];
@@ -114,15 +86,12 @@ function normalize(text) {
 
     const base = ch.normalize("NFD").replace(/\p{M}/gu, "");
     if (base === "") {
-      // Acento solto: pertence ao caractere anterior.
       if (ends.length) ends[ends.length - 1] = pos;
       continue;
     }
 
     for (let c of base.toLowerCase()) {
       if (LOOKALIKES[c]) c = LOOKALIKES[c];
-      // Emojis ocupam 2 posições no texto; viram um espaço para que cada
-      // posição do texto normalizado corresponda a uma entrada do mapa.
       if (c.length > 1) c = " ";
       const last = norm[norm.length - 1];
       if (last === c && /[a-z]/.test(c)) {
@@ -141,9 +110,6 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Monta o regex de um termo. Entre as palavras de uma expressão vale qualquer
-// espaço ou pontuação, e termos de uma só palavra aceitam o plural ("oferta"
-// pega "ofertas").
 function buildRegex(term) {
   const tokens = normalize(term).norm.split(/[^a-z0-9]+/).filter(Boolean);
   const body = tokens.map(escapeRegex).join("[^a-z0-9]+");
@@ -155,9 +121,6 @@ const profanityRules = PROFANITY.map((term) => ({ term, regex: buildRegex(term) 
 const blockedRules = BLOCKED.map((term) => ({ term, regex: buildRegex(term) }));
 const suspectRules = SUSPECT.map((term) => ({ term, regex: buildRegex(term) }));
 
-// ─── Censura ────────────────────────────────────────────────────────────────
-// Mantém a primeira letra; vogais viram "@" e o restante vira "#".
-// "porra" -> "p@##@", "caralho" -> "c@#@##@". O tamanho do texto não muda.
 function maskWord(original) {
   let first = true;
   let out = "";
@@ -185,7 +148,6 @@ function censorText(text, map) {
   }
   if (spans.length === 0) return { text, censored: false };
 
-  // Trechos que se sobrepõem (ex.: "foda" dentro de "foda-se") viram um só.
   spans.sort((a, b) => a.start - b.start || b.end - a.end);
   const merged = [];
   for (const span of spans) {
@@ -212,13 +174,6 @@ function findSuspectTerms(map) {
   return suspectRules.filter((rule) => map.norm.search(rule.regex) !== -1).map((rule) => rule.term);
 }
 
-// Analisa um conjunto de campos de texto de uma mesma postagem.
-//   moderateFields({ title, body }) ->
-//   { values: { title, body }  textos já com os palavrões censurados,
-//     blocked: true/false      há termo proibido em algum campo,
-//     blockedTerms: [...]      termos proibidos encontrados,
-//     suspectTerms: [...]      termos suspeitos encontrados,
-//     censored: true/false }   algum palavrão foi censurado
 function moderateFields(fields) {
   const values = {};
   const blockedTerms = new Set();

@@ -1,10 +1,5 @@
-// Regras de e-mail usadas no cadastro e no perfil.
-
 const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Domínios aceitos em novos cadastros. O padrão é o e-mail acadêmico dos
-// alunos (ex.: nome.sobrenome@academico.ifsul.edu.br). Para aceitar outros
-// domínios, defina ALLOWED_EMAIL_DOMAINS no .env separando por vírgula.
 const ALLOWED_EMAIL_DOMAINS = (process.env.ALLOWED_EMAIL_DOMAINS || "academico.ifsul.edu.br")
   .split(",")
   .map((d) => d.trim().toLowerCase())

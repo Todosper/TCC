@@ -1,6 +1,3 @@
-// Ícones SVG inline (estilo lucide), usados nas views EJS.
-// Uso na view: <%- icon('bell', 20) %>
-
 const PATHS = {
   graduationCap: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
@@ -51,8 +48,6 @@ const PATHS = {
   rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
 };
 
-// Os SVGs são decorativos (o significado vem do texto ou do aria-label do botão
-// que os contém), por isso ficam ocultos para leitores de tela.
 function icon(name, size, extraClass) {
   size = size || 16;
   if (!(name in PATHS) && process.env.NODE_ENV !== "production") {

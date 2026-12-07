@@ -1,8 +1,3 @@
-// Junta os arquivos de public/css em um único CSS minificado (em memória).
-//
-// A ORDEM dos arquivos é a mesma dos <link> que existiam em views/layout.ejs: a
-// cascata do CSS depende dela. Se criar um novo arquivo CSS, acrescente-o aqui,
-// na posição desejada.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -20,11 +15,6 @@ const CSS_FILES = [
   "accessibility.css",
 ];
 
-// Minificação conservadora: só remove o que nunca muda o significado do CSS
-// (comentários, quebras de linha, espaços ao redor de { } ; , e o último ";" de
-// cada bloco). Textos entre aspas e url(...) são copiados exatamente como estão.
-// Não mexe em espaços perto de ":", ">", "+" e "~", onde podem ser significativos
-// (seletores descendentes, calc()).
 function minifyCss(css) {
   let out = "";
   let i = 0;
@@ -35,7 +25,6 @@ function minifyCss(css) {
   const emit = (text) => {
     if (pendingSpace) {
       const last = lastChar();
-      // Espaço só é mantido se não estiver ao lado de { } ; , (nem no início).
       if (last !== undefined && !"{};,".includes(last) && !"{};,".includes(text[0])) out += " ";
       pendingSpace = false;
     }
@@ -45,7 +34,6 @@ function minifyCss(css) {
   while (i < n) {
     const ch = css[i];
 
-    // comentário
     if (ch === "/" && css[i + 1] === "*") {
       const end = css.indexOf("*/", i + 2);
       i = end === -1 ? n : end + 2;
@@ -53,7 +41,6 @@ function minifyCss(css) {
       continue;
     }
 
-    // texto entre aspas
     if (ch === '"' || ch === "'") {
       let j = i + 1;
       while (j < n && css[j] !== ch) j += css[j] === "\\" ? 2 : 1;
@@ -62,7 +49,6 @@ function minifyCss(css) {
       continue;
     }
 
-    // url(...) sem aspas: conteúdo copiado sem alteração
     if ((ch === "u" || ch === "U") && /^url\(/i.test(css.slice(i, i + 4))) {
       let j = i + 4;
       while (j < n && /\s/.test(css[j])) j++;
@@ -75,14 +61,12 @@ function minifyCss(css) {
       }
     }
 
-    // espaço em branco
     if (/\s/.test(ch)) {
       pendingSpace = true;
       i++;
       continue;
     }
 
-    // ";" logo antes de "}" é desnecessário
     if (ch === "}") {
       if (lastChar() === ";") out = out.slice(0, -1);
       pendingSpace = false;
@@ -97,8 +81,6 @@ function minifyCss(css) {
   return out;
 }
 
-// Confere se as chaves de cada arquivo fecham: um bloco aberto engoliria as
-// regras do arquivo seguinte depois de juntados.
 function assertBalanced(name, css) {
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
   let depth = 0;
@@ -110,8 +92,6 @@ function assertBalanced(name, css) {
   if (depth !== 0) throw new Error(`CSS com chaves desbalanceadas em ${name}`);
 }
 
-// Retorna { css, hash } ou null se algo falhar (o layout então volta a usar os
-// arquivos separados, ver server.js).
 function buildCssBundle() {
   try {
     const parts = CSS_FILES.map((name) => {
@@ -122,7 +102,7 @@ function buildCssBundle() {
     const css = parts.join("\n");
     return { css, hash: crypto.createHash("md5").update(css).digest("hex").slice(0, 10) };
   } catch (err) {
-    console.error("⚠️  Não foi possível juntar o CSS; usando os arquivos separados:", err.message);
+    console.error("Não foi possível juntar o CSS; usando os arquivos separados:", err.message);
     return null;
   }
 }

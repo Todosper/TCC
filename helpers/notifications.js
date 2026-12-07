@@ -12,8 +12,6 @@ async function createNotification(recipientId, type, message, link) {
   }
 }
 
-// Avisa quem segue o tópico que alguém respondeu. Não avisa quem respondeu nem
-// o autor do tópico (ele já recebe o aviso próprio de resposta).
 async function notifyTopicFollowers(topic, replierId, replierName) {
   try {
     const follows = await TopicFollow.find({ topic: topic._id }).select("user").lean();
@@ -32,8 +30,6 @@ async function notifyTopicFollowers(topic, replierId, replierName) {
   }
 }
 
-// Frase do motivo: por conter a palavra ou expressão "x", que não é permitida no
-// site / por conter as palavras ou expressões "x" e "y", que não são permitidas...
 function describeReason(terms) {
   if (terms.length === 0) return "por conter termos não permitidos";
   const quoted = terms.map((t) => `"${t}"`);
@@ -42,15 +38,6 @@ function describeReason(terms) {
   return `por conter as palavras ou expressões ${list}, que não são permitidas no site`;
 }
 
-// Quando a moderação automática retém um tópico ou uma resposta, avisa o autor
-// (para ele saber que o texto não sumiu e por quê) e todos os administradores
-// ativos (para analisarem). O administrador que é o próprio autor não recebe o
-// aviso de análise, pois já sabe do que se trata.
-//   kind: "topic" | "comment"
-//   title: título do tópico retido, ou do tópico em que a resposta seria publicada
-//   blockedTerms: termos proibidos encontrados no texto
-// O sino mostra uma frase curta; a explicação completa, com o motivo, fica na
-// tela de notificações.
 async function notifyPostHeld({ kind, authorId, authorName, title, topicId, blockedTerms = [] }) {
   try {
     const isTopic = kind === "topic";
@@ -69,7 +56,6 @@ async function notifyPostHeld({ kind, authorId, authorName, title, topicId, bloc
       ? `${authorName} criou um tópico retido pela moderação automática: "${shortTitle}".`
       : `${authorName} enviou uma resposta retida pela moderação automática no tópico "${shortTitle}".`;
 
-    // O id é definido antes para o sino poder apontar direto para esta notificação.
     const authorNotificationId = new mongoose.Types.ObjectId();
     const docs = [{
       _id: authorNotificationId,
@@ -91,14 +77,15 @@ async function notifyPostHeld({ kind, authorId, authorName, title, topicId, bloc
   }
 }
 
-// Como cada tipo aparece na tela de notificações: rótulo, ícone (config/icons.js)
-// e cor do selo (classes badge-* de main.css).
 const NOTIFICATION_TYPES = {
   forum_reply: { label: "Fórum", icon: "messageSquare", tone: "blue" },
   forum_solution: { label: "Solução", icon: "checkCircle2", tone: "emerald" },
   suggestion_approved: { label: "Sugestão aprovada", icon: "lightbulb", tone: "emerald" },
   suggestion_rejected: { label: "Sugestão não aprovada", icon: "lightbulb", tone: "red" },
   suggestion_status: { label: "Sugestão", icon: "lightbulb", tone: "blue" },
+  suggestion_response: { label: "Resposta da direção", icon: "lightbulb", tone: "emerald" },
+  suggestion_goal: { label: "Meta de apoios", icon: "thumbsUp", tone: "emerald" },
+  admin_suggestion_goal: { label: "Para responder", icon: "lightbulb", tone: "amber" },
   post_approved: { label: "Publicação aprovada", icon: "checkCircle2", tone: "emerald" },
   post_rejected: { label: "Publicação não aprovada", icon: "alertCircle", tone: "red" },
   post_held: { label: "Em análise", icon: "shield", tone: "amber" },

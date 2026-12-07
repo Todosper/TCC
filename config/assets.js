@@ -1,10 +1,3 @@
-// Versão dos arquivos estáticos (CSS/JS) usada para "cache busting".
-//
-// Os assets são servidos com cache longo em produção (ver server.js). Para que
-// uma nova versão do site nunca fique presa no cache do navegador, o layout
-// acrescenta ?v=<hash> às URLs dos CSS/JS. O hash é calculado uma única vez, na
-// subida do servidor, a partir do conteúdo dos arquivos: muda se (e somente se)
-// algum CSS/JS mudar.
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -26,8 +19,6 @@ function computeAssetVersion() {
     }
     return hash.digest("hex").slice(0, 10);
   } catch (err) {
-    // Qualquer falha de leitura: usa o horário da subida (continua funcionando,
-    // só perde a estabilidade do hash entre reinícios).
     return String(Date.now());
   }
 }

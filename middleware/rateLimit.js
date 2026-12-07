@@ -2,11 +2,6 @@ const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const { wantsJson } = require("../helpers/http");
 
-// Tentativas de login: poucas por IP a cada 15 minutos, para dificultar força
-// bruta de senha sem travar quem erra a senha uma ou duas vezes. Logins
-// bem-sucedidos não entram na conta: a rota responde com status 401 quando as
-// credenciais estão erradas (ver routes/auth.js), e só respostas com status de
-// erro contam.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -22,8 +17,6 @@ const loginLimiter = rateLimit({
   },
 });
 
-// Pedidos de recuperação de senha enviam e-mail, então têm limite próprio e
-// separado do login.
 const forgotLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -38,8 +31,6 @@ const forgotLimiter = rateLimit({
   },
 });
 
-// Reenvio do e-mail de confirmação (botão na tela de login): envia e-mail e exige
-// a senha, então tem limite próprio, contando todos os pedidos.
 const resendLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -54,7 +45,6 @@ const resendLimiter = rateLimit({
   },
 });
 
-// Criação de contas por IP, para dificultar cadastros em massa por scripts.
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 6,
@@ -71,9 +61,6 @@ const registerLimiter = rateLimit({
   },
 });
 
-// Criação de conteúdo (tópicos, respostas, sugestões, denúncias). Conta por
-// usuário autenticado e não por IP, para não punir várias pessoas na mesma
-// rede (ex.: Wi-Fi do Campus) e para conter quem tente inundar o fórum.
 const contentLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 20,

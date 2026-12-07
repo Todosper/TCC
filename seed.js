@@ -1,9 +1,3 @@
-// Popula o banco com dados de exemplo para desenvolvimento.
-//
-// ATENÇÃO: o script APAGA as coleções de usuários, tópicos, comentários, FAQ,
-// sugestões, denúncias e notificações antes de recriá-las, e cria uma conta de
-// administrador com senha conhecida (admin@ifsul.edu.br / admin123). Por isso
-// ele se recusa a rodar com NODE_ENV=production.
 require("dotenv").config();
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
@@ -97,7 +91,7 @@ async function seed() {
     { question: "Como encontro vagas de estágio?", answer: "Vagas são divulgadas pelo Departamento de Estágios e pela plataforma CIEE. Acesse a seção Estágios no portal ou visite a Coordenação pessoalmente.", category: catEstagio._id },
   ]);
 
-  console.log("✅ Seed concluído com sucesso!");
+  console.log("Seed concluído com sucesso!");
   console.log("");
   console.log("Administrador para teste:");
   console.log("  E-mail: admin@ifsul.edu.br");
