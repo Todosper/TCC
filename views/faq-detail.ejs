@@ -11,10 +11,10 @@
   <article class="faq-detail-card">
     <% if (faq.category) { %><span class="badge badge-gray"><%= faq.category.name %></span><% } %>
     <h1 class="faq-detail-title"><%= faq.question %></h1>
-    <p class="faq-detail-summary"><%= faq.answer %></p>
+    <p class="faq-detail-summary"><%- faqLinks(faq.answer) %></p>
     <div class="faq-detail-body">
       <% paragraphs.forEach(function (text) { %>
-        <p><%= text %></p>
+        <p><%- faqLinks(text) %></p>
       <% }) %>
     </div>
     <div class="faq-detail-footer">
