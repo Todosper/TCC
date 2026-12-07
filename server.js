@@ -50,6 +50,7 @@ const dateFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, day: 
 const timeFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
 app.locals.fmtDate = (value) => (value ? dateFormat.format(new Date(value)) : "");
 app.locals.fmtDateTime = (value) => (value ? `${dateFormat.format(new Date(value))} ${timeFormat.format(new Date(value))}` : "");
+app.locals.faqLinks = require("./helpers/faq-links").faqLinks;
 app.locals.plural = (count, one, many) => (Number(count) === 1 ? one : many);
 
 if (!process.env.SESSION_SECRET) {

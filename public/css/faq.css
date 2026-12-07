@@ -135,3 +135,7 @@
 .dark .faq-detail-title { color: var(--text-primary); }
 .dark .faq-detail-summary { color: var(--text-secondary); border-color: var(--border); }
 .dark .faq-detail-body p { color: var(--text-secondary); }
+
+.faq-link { color: var(--green-800); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.faq-link:hover, .faq-link:focus-visible { color: var(--green-700); }
+.dark .faq-link { color: var(--green-dm-primary); }
